@@ -408,13 +408,23 @@ export class PadelRankingService {
 
   /** Perfiles de los integrantes de una pareja: por la inscripción de la app o por la ficha del padrón. */
   private async profilesOfTeam(teamId: string) {
+    return (await this.teamParticipants(teamId)).profiles;
+  }
+
+  /**
+   * Igual que `profilesOfTeam`, pero además dice cuántos integrantes se esperaban en total
+   * (`expected`), para poder avisar cuando a alguno le falta declarar su categoría de pádel
+   * (perfil inexistente, el resultado no le va a sumar al ranking).
+   */
+  async teamParticipants(teamId: string): Promise<{ expected: number; profiles: { id: string; elo: number }[] }> {
     const team = await this.prisma.tournamentTeam.findUnique({
       where: { id: teamId },
       select: { entryId: true, players: true },
     });
-    if (!team) return [];
+    if (!team) return { expected: 0, profiles: [] };
     const hashes = new Set<string>();
     const userIds = new Set<string>();
+    let expected = 0;
     if (team.entryId) {
       const entry = await this.prisma.tournamentEntry.findUnique({
         where: { id: team.entryId },
@@ -422,7 +432,11 @@ export class PadelRankingService {
       });
       if (entry) {
         userIds.add(entry.userId);
-        if (entry.partnerDniHash) hashes.add(entry.partnerDniHash);
+        expected += 1;
+        if (entry.partnerDniHash) {
+          hashes.add(entry.partnerDniHash);
+          expected += 1;
+        }
       }
     }
     const playerIds = (Array.isArray(team.players) ? (team.players as { playerId?: string | null }[]) : [])
@@ -430,13 +444,15 @@ export class PadelRankingService {
       .filter((v): v is string => Boolean(v));
     if (playerIds.length) {
       const rows = await this.prisma.player.findMany({ where: { id: { in: playerIds } }, select: { dniHash: true } });
+      expected += playerIds.length;
       for (const r of rows) if (r.dniHash) hashes.add(r.dniHash);
     }
-    if (!hashes.size && !userIds.size) return [];
-    return this.prisma.padelProfile.findMany({
+    if (!hashes.size && !userIds.size) return { expected, profiles: [] };
+    const profiles = await this.prisma.padelProfile.findMany({
       where: { OR: [{ userId: { in: [...userIds] } }, { dniHash: { in: [...hashes] } }] },
       select: { id: true, elo: true },
     });
+    return { expected, profiles };
   }
 
   // ─── helpers ──────────────────────────────────────────────────────────────
