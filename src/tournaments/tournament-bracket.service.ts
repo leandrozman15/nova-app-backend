@@ -638,15 +638,33 @@ export class TournamentBracketService {
       .filter((p) => p.name.length >= 2);
   }
 
-  /** Cuentas con la app de los jugadores vinculados al padrón del club. */
+  /**
+   * Cuentas con la app de los jugadores vinculados al padrón del club: directo (Player.authUid,
+   * cuando el padrón ya sabe qué cuenta es) o, si el padrón no lo tiene vinculado, a través del
+   * DNI de su propia ficha de ranking de pádel (la declaró él mismo o se la cargó el club). Sin
+   * esto, alguien del padrón sin Player.authUid nunca ve sus propios partidos en "Mis partidos",
+   * aunque ya tenga cuenta y perfil de ranking.
+   */
   private async uidsOf(clubId: string, players: TeamPlayer[]) {
     const ids = players.map((p) => p.playerId).filter((x): x is string => Boolean(x));
     if (!ids.length) return [];
     const rows = await this.prisma.player.findMany({
-      where: { clubId, id: { in: ids }, authUid: { not: null } },
-      select: { authUid: true },
+      where: { clubId, id: { in: ids } },
+      select: { authUid: true, dniHash: true },
     });
-    return [...new Set(rows.map((r) => r.authUid!).filter(Boolean))];
+    const direct = rows.map((r) => r.authUid).filter((x): x is string => Boolean(x));
+    const hashes = rows.map((r) => r.dniHash).filter((x): x is string => Boolean(x));
+    const viaRanking = hashes.length
+      ? await this.prisma.padelProfile.findMany({
+          where: { dniHash: { in: hashes }, userId: { not: null } },
+          select: { userId: true },
+        })
+      : [];
+    const linkedUserIds = viaRanking.map((p) => p.userId).filter((x): x is string => Boolean(x));
+    const viaUsers = linkedUserIds.length
+      ? await this.prisma.user.findMany({ where: { id: { in: linkedUserIds } }, select: { firebaseUid: true } })
+      : [];
+    return [...new Set([...direct, ...viaUsers.map((u) => u.firebaseUid)])];
   }
 
   private async entryUid(entryId: string) {
