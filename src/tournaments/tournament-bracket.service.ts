@@ -354,9 +354,16 @@ export class TournamentBracketService {
       select: MATCH_SELECT,
     });
     // Pádel: un resultado nuevo mueve el ELO y los ascensos (los byes no cuentan).
+    // DEBUG TEMPORAL: diagnosticar por qué el ranking no se actualiza en producción.
+    this.logger.warn(
+      `[debug-ranking] winner=${winner} prevWinner=${match.winnerId} teamA=${teamA} teamB=${teamB} hasRankingService=${Boolean(this.ranking)}`,
+    );
     if (winner && winner !== match.winnerId && teamA && teamB && this.ranking) {
       const isFinal = !all.some(
         (m) => m.round === nextSlot(match.round, match.position).round,
+      );
+      this.logger.warn(
+        `[debug-ranking] calling onMatchWon tournamentId=${tournamentId} winnerTeamId=${winner} isFinal=${isFinal}`,
       );
       await this.ranking.onMatchWon({
         tournamentId,
@@ -364,6 +371,7 @@ export class TournamentBracketService {
         loserTeamId: winner === teamA ? teamB : teamA,
         isFinal,
       });
+      this.logger.warn(`[debug-ranking] onMatchWon finished without throwing`);
     }
     let notified: { players: number } | null = null;
     if (dto.notify) notified = await this.notifyMatches(tournament, [updated]);
