@@ -21,6 +21,7 @@
     "claims:backfill": "node scripts/backfill-user-claims.mjs",
     "firestore:audit-tenant-fields": "node scripts/audit-firestore-tenant-fields.mjs",
     "firestore:backfill-club-company": "node scripts/backfill-legacy-club-company.mjs",
+    "padel:backfill-match-results": "ts-node scripts/backfill-padel-match-results.ts",
     "seed:staging": "node scripts/seed-staging.mjs",
     "test:claims": "node --test test/claims-plan.test.mjs"
   },
