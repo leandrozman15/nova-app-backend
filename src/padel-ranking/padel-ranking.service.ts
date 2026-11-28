@@ -416,25 +416,19 @@ export class PadelRankingService {
    * Nunca interrumpe la carga del resultado: si algo falla, se registra y se sigue.
    */
   async onMatchWon(input: { tournamentId: string; winnerTeamId: string; loserTeamId: string; isFinal: boolean }) {
-    this.log.warn(`[debug-ranking] onMatchWon ENTERED tournamentId=${input.tournamentId}`);
     try {
       const tournament = await this.prisma.clubTournament.findUnique({
         where: { id: input.tournamentId },
         select: { sport: true },
       });
-      this.log.warn(`[debug-ranking] tournament.sport=${tournament?.sport}`);
       if (tournament?.sport !== 'padel') return;
       const [winners, losers] = await Promise.all([
         this.profilesOfTeam(input.winnerTeamId),
         this.profilesOfTeam(input.loserTeamId),
       ]);
-      this.log.warn(
-        `[debug-ranking] winners=${winners.length} losers=${losers.length} winnerIds=${winners.map((w) => w.id).join(',')} loserIds=${losers.map((l) => l.id).join(',')}`,
-      );
       if (!winners.length || !losers.length) return;
       const avg = (list: { elo: number }[]) => list.reduce((n, p) => n + p.elo, 0) / list.length;
       const delta = eloDelta(avg(winners), avg(losers));
-      this.log.warn(`[debug-ranking] delta=${delta}`);
       for (const p of winners) await this.win(p.id, delta, input.tournamentId);
       for (const p of losers) await this.lose(p.id, delta, input.tournamentId);
       if (input.isFinal) {
@@ -442,7 +436,6 @@ export class PadelRankingService {
         for (const p of winners) await this.final(p.id, input.tournamentId, 'champion', teamsCount);
         for (const p of losers) await this.final(p.id, input.tournamentId, 'finalist', teamsCount);
       }
-      this.log.warn(`[debug-ranking] onMatchWon completed successfully`);
     } catch (error) {
       this.log.error(`No se pudo actualizar el ranking de pádel: ${(error as Error).message}`);
     }
