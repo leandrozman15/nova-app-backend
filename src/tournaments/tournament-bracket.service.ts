@@ -115,7 +115,7 @@ export class TournamentBracketService {
       this.teams(tournamentId),
       this.matches(tournamentId),
     ]);
-    return this.present(tournament, teams, matches, true);
+    return await this.present(tournament, teams, matches, true);
   }
 
   async addTeam(
@@ -486,7 +486,7 @@ export class TournamentBracketService {
       this.matches(tournamentId),
     ]);
     if (!matches.length) return null;
-    const presented = this.present(
+    const presented = await this.present(
       { id: tournamentId, name: '', clubName: null },
       teams,
       matches,
@@ -497,8 +497,8 @@ export class TournamentBracketService {
 
   // ─── Internos ─────────────────────────────────────────────────────────────
 
-  private present(
-    tournament: { id: string; name: string; clubName?: string | null },
+  private async present(
+    tournament: { id: string; name: string; clubName?: string | null; sport?: string },
     teams: TeamRow[],
     matches: MatchRow[],
     full: boolean,
@@ -539,6 +539,19 @@ export class TournamentBracketService {
     );
     if (!full) return { rounds, teams: [], pendingNotices: 0, tournament };
     const inBracket = new Set(matches.flatMap((m) => [m.teamAId, m.teamBId]));
+    // Pádel: si a alguien de la pareja le falta declarar su categoría de ranking, el resultado
+    // del partido no le va a sumar ni contar (onMatchWon no encuentra perfil). No bloqueamos
+    // armar el cuadro igual, pero avisamos en la consola para que se declare a tiempo.
+    const rankingWarning = new Map<string, boolean>();
+    if (tournament.sport === 'padel' && this.ranking) {
+      const checks = await Promise.all(
+        teams.map(async (t) => {
+          const { expected, profiles } = await this.ranking!.teamParticipants(t.id);
+          return [t.id, expected > 0 && profiles.length < expected] as const;
+        }),
+      );
+      for (const [id, warn] of checks) rankingWarning.set(id, warn);
+    }
     return {
       tournament,
       teams: teams.map((t) => ({
@@ -549,6 +562,7 @@ export class TournamentBracketService {
         fromApp: Boolean(t.entryId),
         withApp: t.notifyUids.length,
         inBracket: inBracket.has(t.id),
+        rankingWarning: rankingWarning.get(t.id) ?? false,
       })),
       rounds,
       pendingNotices: rounds
