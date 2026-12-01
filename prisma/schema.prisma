@@ -1251,6 +1251,7 @@ model ClubEvent {
   company     Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
   club        Club              @relation(fields: [clubId], references: [id], onDelete: Cascade)
   ticketTypes EventTicketType[]
+  orders      EventOrder[]
 
   @@index([companyId, clubId])
   @@index([status, startsAt])
