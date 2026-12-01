@@ -41,5 +41,6 @@ import {
     AgendaService,
     FeePaymentsService,
   ],
+  exports: [MercadoPagoClient, PaymentAccountsService],
 })
 export class PaymentsModule {}
