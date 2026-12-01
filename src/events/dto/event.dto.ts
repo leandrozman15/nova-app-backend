@@ -57,6 +57,14 @@ class EventFieldsDto {
   @IsString()
   @MaxLength(500)
   imageUrl?: string | null;
+
+  /** Tope de entradas por comprador para todo el evento (sumando todos sus pedidos). */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  maxPerBuyer?: number | null;
 }
 
 export class CreateEventDto extends EventFieldsDto {
@@ -103,6 +111,14 @@ class TicketTypeFieldsDto {
   @IsInt()
   @Min(1)
   capacity?: number | null;
+
+  /** Tope de este tipo de entrada en un mismo pedido (además del tope global de 20). */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  maxPerOrder?: number | null;
 
   @IsOptional()
   @ValidateIf((_, value) => value !== null)

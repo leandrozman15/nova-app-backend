@@ -1245,6 +1245,9 @@ model ClubEvent {
   imageUrl    String?
   status      ClubEventStatus  @default(DRAFT)
   publishedAt DateTime?
+  /// Tope por comprador: total de entradas (sumando todos sus pedidos pagos/pendientes) que
+  /// una misma cuenta puede comprar para este evento; null = sin tope.
+  maxPerBuyer Int?
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
@@ -1268,6 +1271,9 @@ model EventTicketType {
   capacity    Int?
   /// Entradas vendidas/reservadas (se reserva al crear el pedido, se libera si se cancela/expira).
   sold        Int       @default(0)
+  /// Tope por compra: cantidad máxima de este tipo en un mismo pedido; null = sin tope propio
+  /// (sigue rigiendo el tope global de la validación, 20).
+  maxPerOrder Int?
   /// Desde cuándo/hasta cuándo se vende este tipo (null = sin restricción propia).
   salesStart  DateTime?
   salesEnd    DateTime?

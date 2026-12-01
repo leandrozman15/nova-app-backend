@@ -26,6 +26,7 @@ const EVENT_SELECT = {
   imageUrl: true,
   status: true,
   publishedAt: true,
+  maxPerBuyer: true,
   updatedAt: true,
 } satisfies Prisma.ClubEventSelect;
 
@@ -36,6 +37,7 @@ const TICKET_TYPE_SELECT = {
   description: true,
   price: true,
   capacity: true,
+  maxPerOrder: true,
   salesStart: true,
   salesEnd: true,
   active: true,
@@ -291,6 +293,7 @@ export class EventsService {
             ? new Date(dto.endsAt)
             : undefined,
       imageUrl: dto.imageUrl === '' ? null : dto.imageUrl,
+      maxPerBuyer: dto.maxPerBuyer === null ? null : dto.maxPerBuyer,
     };
   }
 
@@ -300,6 +303,7 @@ export class EventsService {
       description: dto.description === '' ? null : dto.description,
       price: dto.price,
       capacity: dto.capacity === null ? null : dto.capacity,
+      maxPerOrder: dto.maxPerOrder === null ? null : dto.maxPerOrder,
       salesStart:
         dto.salesStart === null
           ? null

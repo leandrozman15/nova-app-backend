@@ -122,6 +122,7 @@ export class EventOrdersService {
         name: true,
         companyId: true,
         clubId: true,
+        maxPerBuyer: true,
         club: { select: { name: true } },
         ticketTypes: {
           where: { active: true },
@@ -131,6 +132,7 @@ export class EventOrdersService {
             price: true,
             capacity: true,
             sold: true,
+            maxPerOrder: true,
             salesStart: true,
             salesEnd: true,
           },
@@ -161,12 +163,43 @@ export class EventOrdersService {
         throw new BadRequestException(
           `La venta de "${ticketType.name}" ya terminó.`,
         );
+      if (
+        ticketType.maxPerOrder !== null &&
+        requested.quantity > ticketType.maxPerOrder
+      )
+        throw new BadRequestException(
+          `Máximo ${ticketType.maxPerOrder} entrada${ticketType.maxPerOrder === 1 ? '' : 's'} de "${ticketType.name}" por compra.`,
+        );
       lines.push({
         ticketTypeId: ticketType.id,
         name: ticketType.name,
         unitPrice: Number(ticketType.price),
         quantity: requested.quantity,
       });
+    }
+
+    if (event.maxPerBuyer !== null) {
+      const requestedQuantity = lines.reduce(
+        (sum, line) => sum + line.quantity,
+        0,
+      );
+      const priorOrders = await this.prisma.eventOrder.findMany({
+        where: {
+          eventId: event.id,
+          buyerUserId: user.id,
+          OR: [{ status: 'PAID' }, { status: 'PENDING', expiresAt: { gt: now } }],
+        },
+        select: { items: true },
+      });
+      const priorQuantity = priorOrders.reduce((sum, priorOrder) => {
+        const items = priorOrder.items as unknown as OrderItemSnapshot[];
+        return sum + items.reduce((s, item) => s + item.quantity, 0);
+      }, 0);
+      if (priorQuantity + requestedQuantity > event.maxPerBuyer)
+        throw new BadRequestException(
+          `Máximo ${event.maxPerBuyer} entrada${event.maxPerBuyer === 1 ? '' : 's'} por persona para este evento` +
+            (priorQuantity > 0 ? ` (ya tenés ${priorQuantity}).` : '.'),
+        );
     }
 
     const settings = await this.prisma.platformSettings.upsert({
