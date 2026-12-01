@@ -253,6 +253,7 @@ model User {
   tournamentEntries TournamentEntry[]
   merchantMemberships MerchantMember[]
   storeOrders       StoreOrder[]
+  eventOrders       EventOrder[]
 
   @@index([companyId])
   @@index([companyId, role])
@@ -372,6 +373,7 @@ model Club {
   storePickupOrders     StoreOrder[] @relation("StoreOrderPickupClub")
   storeSellerOrders     StoreOrder[] @relation("StoreOrderSellerClub")
   events                ClubEvent[]
+  eventOrders           EventOrder[]
 
   @@index([companyId])
   @@index([companyId, name])
@@ -1263,6 +1265,8 @@ model EventTicketType {
   price       Decimal   @db.Decimal(12, 2)
   /// Cupo de este tipo de entrada; null = sin límite propio (solo limita el aforo del evento, si lo hay).
   capacity    Int?
+  /// Entradas vendidas/reservadas (se reserva al crear el pedido, se libera si se cancela/expira).
+  sold        Int       @default(0)
   /// Desde cuándo/hasta cuándo se vende este tipo (null = sin restricción propia).
   salesStart  DateTime?
   salesEnd    DateTime?
@@ -1271,9 +1275,97 @@ model EventTicketType {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  event ClubEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event   ClubEvent     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tickets EventTicket[]
 
   @@index([eventId, active])
+}
+
+enum EventOrderStatus {
+  PENDING // esperando el pago
+  PAID // pago confirmado por la API de Mercado Pago: entradas emitidas
+  CANCELLED // cancelado por el comprador o por expirar sin pagarse
+  EXPIRED // venció el tiempo para pagar
+}
+
+/// Pedido de entradas de un evento. El estado solo pasa a PAID cuando el backend
+/// confirma el pago contra la API de Mercado Pago (nunca por el webhook/vuelta solos).
+model EventOrder {
+  id              String           @id @default(cuid())
+  /// Código corto para hablar del pedido: "EV-7K2M9".
+  code            String           @unique
+  buyerUserId     String
+  eventId         String
+  clubId          String
+  companyId       String
+  status          EventOrderStatus @default(PENDING)
+  currency        String           @default("ARS")
+  /// Snapshot de lo comprado: [{ ticketTypeId, name, unitPrice, quantity }]. Las EventTicket
+  /// recién se crean cuando el pago se confirma; hasta entonces esto es la única fuente.
+  items           Json
+  subtotal        Decimal          @db.Decimal(12, 2)
+  // Snapshot de comisión (Fluxion siempre cobra al club, no hay comercio de por medio).
+  platformPercent Decimal          @db.Decimal(5, 2)
+  platformAmount  Decimal          @db.Decimal(12, 2)
+  clubAmount      Decimal          @db.Decimal(12, 2)
+  buyerName       String?
+  buyerEmail      String?
+  buyerPhone      String?
+  mpPreferenceId  String?
+  mpPaymentId     String?
+  mpPaymentStatus String?
+  /// Vencimiento del link de pago: pasado este momento, el pedido se puede cancelar y liberar el cupo.
+  expiresAt       DateTime
+  paidAt          DateTime?
+  cancelledAt     DateTime?
+  cancelReason    String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  buyer   User          @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  event   ClubEvent     @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  club    Club          @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  tickets EventTicket[]
+
+  @@index([buyerUserId, createdAt])
+  @@index([eventId, status])
+  @@index([clubId, status])
+  @@index([status, expiresAt])
+}
+
+enum EventTicketStatus {
+  VALID
+  USED
+  VOID
+}
+
+/// Entrada individual, con su QR firmado. Se emite recién cuando el EventOrder pasa a PAID.
+model EventTicket {
+  id            String            @id @default(cuid())
+  orderId       String
+  ticketTypeId  String
+  eventId       String
+  clubId        String
+  /// Código corto que puede leerse a simple vista: "EV-7K2M9-1".
+  code          String            @unique
+  /// Token firmado (HMAC) que lleva el QR; se valida sin ida y vuelta a la base.
+  qrToken       String            @unique
+  status        EventTicketStatus @default(VALID)
+  /// Nombre de quien entra con esta entrada (si el comprador lo cargó).
+  holderName    String?
+  // Snapshot del precio pagado por esta entrada puntual.
+  unitPrice     Decimal           @db.Decimal(12, 2)
+  usedAt        DateTime?
+  usedByUid     String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  order      EventOrder      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticketType EventTicketType @relation(fields: [ticketTypeId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([eventId, status])
+  @@index([clubId, status])
 }
 
 /// Torneo abierto que el club organiza y publica en la app (distinto del fixture interno).
@@ -1426,6 +1518,8 @@ model PlatformSettings {
   commissionPlatformMax Decimal @default(30) @db.Decimal(5, 2)
   commissionClubMin     Decimal @default(0) @db.Decimal(5, 2)
   commissionClubMax     Decimal @default(15) @db.Decimal(5, 2)
+  /// Comisión de Fluxion sobre la venta de entradas de eventos (snapshot por pedido, como la tienda).
+  eventsPlatformPercent Decimal @default(10) @db.Decimal(5, 2)
   currency             String   @default("ARS")
   /// Datos de cobro de Fluxion que ven los clubes en "Mi plan" (transferencia).
   paymentAlias         String?

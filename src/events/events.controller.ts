@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -18,6 +19,13 @@ import {
   requireClubScope,
   requireCompanyId,
 } from '../common/http/request-context';
+import type { RequestWithAuth } from '../common/interfaces/request-with-auth.interface';
+import { EventOrdersService } from './event-orders.service';
+import {
+  CreateEventOrderDto,
+  ScanTicketDto,
+  SyncEventOrderDto,
+} from './dto/event-order.dto';
 import {
   CreateEventDto,
   CreateTicketTypeDto,
@@ -29,12 +37,16 @@ import {
 import { EventsService } from './events.service';
 
 const CLUB_STAFF = ['admin', 'club_admin', 'manager', 'coordinator'];
+const CLUB_STAFF_OR_DOOR = [...CLUB_STAFF, 'access_control'];
 
 /** Consola: eventos y entradas que organiza el club. */
 @Roles(...CLUB_STAFF)
 @Controller('clubs/:clubId/events')
 export class ClubEventsController {
-  constructor(private readonly service: EventsService) {}
+  constructor(
+    private readonly service: EventsService,
+    private readonly orders: EventOrdersService,
+  ) {}
 
   @Get()
   list(@Req() req: unknown, @Param('clubId') clubId: string) {
@@ -157,6 +169,84 @@ export class ClubEventsController {
       id,
       ticketTypeId,
     );
+  }
+
+  /** Pedidos pagados (quién compró, cuántas entradas, cuánto le quedó al club). */
+  @Get('orders/list')
+  listOrders(
+    @Req() req: unknown,
+    @Param('clubId') clubId: string,
+    @Query('eventId') eventId?: string,
+  ) {
+    requireClubScope(req, clubId);
+    return this.orders.listForClub(requireCompanyId(req), clubId, eventId);
+  }
+}
+
+/** Control de acceso en la puerta: escanea el QR y marca la entrada como usada. */
+@Roles(...CLUB_STAFF_OR_DOOR)
+@Controller('clubs/:clubId/events/ticket-scan')
+export class EventTicketScanController {
+  constructor(private readonly orders: EventOrdersService) {}
+
+  @Post()
+  @HttpCode(200)
+  scan(
+    @Req() req: unknown,
+    @Param('clubId') clubId: string,
+    @Body() dto: ScanTicketDto,
+  ) {
+    requireClubScope(req, clubId);
+    return this.orders.scanTicket(
+      clubId,
+      (req as RequestWithAuth).auth!.uid,
+      dto.qrToken,
+    );
+  }
+}
+
+/** App: compra de entradas (usuario con cuenta) y sus pedidos. */
+@NoTenant()
+@Controller('users/me/event-orders')
+export class MyEventOrdersController {
+  constructor(private readonly orders: EventOrdersService) {}
+
+  @Get()
+  list(@Req() req: unknown) {
+    return this.orders.listMine((req as RequestWithAuth).auth!.uid);
+  }
+
+  @Get(':id')
+  get(@Req() req: unknown, @Param('id') id: string) {
+    return this.orders.getMine((req as RequestWithAuth).auth!.uid, id);
+  }
+
+  @Post()
+  create(@Req() req: unknown, @Body() dto: CreateEventOrderDto) {
+    return this.orders.createCheckout(
+      (req as RequestWithAuth).auth!.uid,
+      dto,
+    );
+  }
+
+  @Post(':id/sync')
+  @HttpCode(200)
+  sync(
+    @Req() req: unknown,
+    @Param('id') id: string,
+    @Body() dto: SyncEventOrderDto,
+  ) {
+    return this.orders.syncMine(
+      (req as RequestWithAuth).auth!.uid,
+      id,
+      dto.paymentId,
+    );
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@Req() req: unknown, @Param('id') id: string) {
+    return this.orders.cancelMine((req as RequestWithAuth).auth!.uid, id);
   }
 }
 
