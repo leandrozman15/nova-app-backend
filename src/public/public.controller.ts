@@ -8,11 +8,17 @@ import {
 } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
+import { Public } from '../common/decorators/public.decorator';
 import { NoTenant } from '../common/decorators/no-tenant.decorator';
 import { ListPublicClubsDto } from './dto/list-public-clubs.dto';
 import { PublicService } from './public.service';
 
-/** Vidriera: lectura solo para usuarios con cuenta, con rate limit y caché corta. */
+/**
+ * Vidriera: lectura pública (sin cuenta), con rate limit y caché corta.
+ * Visitante anónimo incluido — la web la muestra sin pedir login (ver /explorar
+ * en fluxion-sport), así que estas rutas no pueden exigir Bearer token.
+ */
+@Public()
 @NoTenant()
 @UseGuards(ThrottlerGuard)
 @Throttle({ default: { limit: 60, ttl: 60_000 } })
