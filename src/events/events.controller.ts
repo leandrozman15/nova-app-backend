@@ -20,9 +20,11 @@ import {
   requireCompanyId,
 } from '../common/http/request-context';
 import type { RequestWithAuth } from '../common/interfaces/request-with-auth.interface';
+import { PlatformAdminGuard } from '../platform/platform-admin.guard';
 import { EventOrdersService } from './event-orders.service';
 import {
   CreateEventOrderDto,
+  EventsCommissionReportDto,
   ScanTicketDto,
   SyncEventOrderDto,
 } from './dto/event-order.dto';
@@ -266,5 +268,18 @@ export class PublicEventsController {
   @Get(':id')
   get(@Param('id') id: string) {
     return this.service.getPublic(id);
+  }
+}
+
+/** Panel de Fluxion: ingreso por venta de entradas (comisión de la plataforma). */
+@NoTenant()
+@UseGuards(PlatformAdminGuard)
+@Controller('platform/events-commissions')
+export class PlatformEventsCommissionsController {
+  constructor(private readonly orders: EventOrdersService) {}
+
+  @Get('report')
+  report(@Query() dto: EventsCommissionReportDto) {
+    return this.orders.commissionReport(dto);
   }
 }
