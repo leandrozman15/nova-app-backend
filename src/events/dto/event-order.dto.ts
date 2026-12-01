@@ -3,8 +3,11 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsInt,
+  IsOptional,
   IsString,
+  Matches,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -39,4 +42,21 @@ export class SyncEventOrderDto {
 export class ScanTicketDto {
   @IsString()
   qrToken!: string;
+}
+
+/** Reporte de ingresos de Fluxion por venta de entradas, para el panel de superadmin. */
+export class EventsCommissionReportDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  clubId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  eventId?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}$/)
+  period?: string;
 }

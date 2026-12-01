@@ -13,7 +13,10 @@ import { MercadoPagoClient, mpConfig } from '../payments/mercadopago.client';
 import { PaymentAccountsService } from '../payments/payment-accounts.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CLUB_IN_GOOD_STANDING } from '../subscriptions/club-access';
-import type { CreateEventOrderDto } from './dto/event-order.dto';
+import type {
+  CreateEventOrderDto,
+  EventsCommissionReportDto,
+} from './dto/event-order.dto';
 import {
   eventOrderCode,
   eventTicketCode,
@@ -458,6 +461,63 @@ export class EventOrdersService {
   }
 
   // ----- Consola del club -----
+
+  /**
+   * Ingreso de Fluxion por venta de entradas (panel de superadmin), pedido por
+   * pedido, igual que `CommissionsService.report` para la tienda.
+   */
+  async commissionReport(dto: EventsCommissionReportDto) {
+    let paidAtFilter: Prisma.DateTimeFilter | undefined;
+    if (dto.period) {
+      const [year, month] = dto.period.split('-').map(Number);
+      paidAtFilter = {
+        gte: new Date(Date.UTC(year, month - 1, 1)),
+        lt: new Date(Date.UTC(year, month, 1)),
+      };
+    }
+    const orders = await this.prisma.eventOrder.findMany({
+      where: {
+        status: 'PAID',
+        ...(dto.clubId && { clubId: dto.clubId }),
+        ...(dto.eventId && { eventId: dto.eventId }),
+        ...(paidAtFilter && { paidAt: paidAtFilter }),
+      },
+      orderBy: { paidAt: 'desc' },
+      take: 500,
+      select: {
+        id: true,
+        code: true,
+        subtotal: true,
+        platformPercent: true,
+        platformAmount: true,
+        clubAmount: true,
+        paidAt: true,
+        event: { select: { id: true, name: true } },
+        club: { select: { id: true, name: true } },
+      },
+    });
+
+    const rows = orders.map((order) => ({
+      ...order,
+      subtotal: Number(order.subtotal),
+      platformPercent: Number(order.platformPercent),
+      // En entradas no hay comercio intermediario: lo que cobra Fluxion es
+      // directamente platformAmount (a diferencia de la tienda, donde
+      // platformAmount se reparte entre club y Fluxion).
+      platformAmount: Number(order.platformAmount),
+      clubAmount: Number(order.clubAmount),
+    }));
+
+    const totals = { sales: 0, fluxion: 0, club: 0 };
+    for (const row of rows) {
+      totals.sales += row.subtotal;
+      totals.fluxion += row.platformAmount;
+      totals.club += row.clubAmount;
+    }
+    for (const key of Object.keys(totals) as Array<keyof typeof totals>)
+      totals[key] = Math.round(totals[key] * 100) / 100;
+    return { rows, totals };
+  }
 
   async listForClub(companyId: string, clubId: string, eventId?: string) {
     const orders = await this.prisma.eventOrder.findMany({
