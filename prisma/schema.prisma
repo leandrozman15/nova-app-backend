@@ -122,6 +122,7 @@ model Company {
   trainingAttendances   TrainingAttendance[]
   injuryReports         InjuryReport[]
   membershipPlans       MembershipPlan[]
+  clubEvents            ClubEvent[]
 }
 
 model Municipality {
@@ -370,6 +371,7 @@ model Club {
   storeSettings         ClubStoreSettings?
   storePickupOrders     StoreOrder[] @relation("StoreOrderPickupClub")
   storeSellerOrders     StoreOrder[] @relation("StoreOrderSellerClub")
+  events                ClubEvent[]
 
   @@index([companyId])
   @@index([companyId, name])
@@ -1217,6 +1219,61 @@ enum TournamentStatus {
   PUBLISHED // visible en la app; acepta inscripciones hasta la fecha límite o el cupo
   CLOSED // visible, inscripciones cerradas
   FINISHED // terminado (sale del listado de próximos)
+}
+
+enum ClubEventStatus {
+  DRAFT // borrador: solo lo ve el club
+  PUBLISHED // visible en la app, vende entradas
+  CLOSED // visible, ya no vende entradas
+  CANCELLED // el evento no se realiza
+}
+
+/// Evento del club con venta de entradas (fecha única o con rango horario).
+/// Fase 1: solo el evento y sus tipos de entrada; la compra/pago llega en una fase posterior.
+model ClubEvent {
+  id          String           @id @default(cuid())
+  companyId   String
+  clubId      String
+  name        String
+  description String?
+  venueName   String?
+  venueAddress String?
+  startsAt    DateTime
+  endsAt      DateTime?
+  imageUrl    String?
+  status      ClubEventStatus  @default(DRAFT)
+  publishedAt DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  company     Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  club        Club              @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  ticketTypes EventTicketType[]
+
+  @@index([companyId, clubId])
+  @@index([status, startsAt])
+}
+
+/// Tipo de entrada dentro de un evento (general, VIP, anticipada…), con precio y cupo propios.
+model EventTicketType {
+  id          String    @id @default(cuid())
+  eventId     String
+  name        String
+  description String?
+  price       Decimal   @db.Decimal(12, 2)
+  /// Cupo de este tipo de entrada; null = sin límite propio (solo limita el aforo del evento, si lo hay).
+  capacity    Int?
+  /// Desde cuándo/hasta cuándo se vende este tipo (null = sin restricción propia).
+  salesStart  DateTime?
+  salesEnd    DateTime?
+  active      Boolean   @default(true)
+  position    Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  event ClubEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, active])
 }
 
 /// Torneo abierto que el club organiza y publica en la app (distinto del fixture interno).

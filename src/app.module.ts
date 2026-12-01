@@ -14,6 +14,7 @@ import { InjuriesModule } from './injuries/injuries.module';
 import { JoinRequestsModule } from './join-requests/join-requests.module';
 import { ActivitiesModule } from './activities/activities.module';
 import { TournamentsModule } from './tournaments/tournaments.module';
+import { EventsModule } from './events/events.module';
 import { PlatformModule } from './platform/platform.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { StoreModule } from './store/store.module';
@@ -101,6 +102,7 @@ import { ClubAccessModule } from './club-access/club-access.module';
     JoinRequestsModule,
     ActivitiesModule,
     TournamentsModule,
+    EventsModule,
     PlatformModule,
     SubscriptionsModule,
     StoreModule,
