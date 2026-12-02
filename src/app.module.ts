@@ -44,6 +44,7 @@ import { FacebookModule } from './facebook/facebook.module';
 import { InvoicingModule } from './invoicing/invoicing.module';
 import { TiktokModule } from './tiktok/tiktok.module';
 import { MunicipalProjectsModule } from './municipal-projects/municipal-projects.module';
+import { ClubProjectsModule } from './club-projects/club-projects.module';
 import { MunicipalOpsModule } from './municipal-ops/municipal-ops.module';
 import { SwimmingModule } from './swimming/swimming.module';
 import { PlayerPaymentsModule } from './player-payments/player-payments.module';
@@ -76,6 +77,7 @@ import { ClubAccessModule } from './club-access/club-access.module';
     SwimmingModule,
     MunicipalOpsModule,
     MunicipalProjectsModule,
+    ClubProjectsModule,
     MunicipalDemoModule,
     WeatherModule,
     InstagramModule,
