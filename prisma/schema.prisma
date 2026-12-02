@@ -123,6 +123,7 @@ model Company {
   injuryReports         InjuryReport[]
   membershipPlans       MembershipPlan[]
   clubEvents            ClubEvent[]
+  clubProjects          ClubProject[]
 }
 
 model Municipality {
@@ -374,6 +375,7 @@ model Club {
   storeSellerOrders     StoreOrder[] @relation("StoreOrderSellerClub")
   events                ClubEvent[]
   eventOrders           EventOrder[]
+  projects              ClubProject[]
 
   @@index([companyId])
   @@index([companyId, name])
@@ -2600,6 +2602,87 @@ model MunicipalProjectAttachment {
   createdAt   DateTime @default(now())
 
   project MunicipalProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+/// Obras y mejoras que gestiona el propio club (cancha nueva, remodelación de vestuarios, etc.), con el mismo
+/// motor de presupuesto y estados que MunicipalProject pero a nivel club.
+model ClubProject {
+  id          String    @id @default(cuid())
+  companyId   String
+  clubId      String
+  name        String
+  description String?
+  /// infrastructure | event | program | equipment | other
+  category    String    @default("other")
+  /// draft | budgeting | approved | in_progress | paused | completed | cancelled
+  status      String    @default("draft")
+  /// low | medium | high
+  priority    String    @default("medium")
+  responsible String?
+  /// Sede/predio del club donde se hace (texto libre; opcional).
+  facility    String?
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  company     Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  club        Club                    @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  lines       ClubProjectLine[]
+  events      ClubProjectEvent[]
+  attachments ClubProjectAttachment[]
+
+  @@index([clubId, status])
+}
+
+/// Renglón del presupuesto: monto previsto y gastado real.
+model ClubProjectLine {
+  id            String   @id @default(cuid())
+  projectId     String
+  concept       String
+  category      String?
+  plannedAmount Int      @default(0)
+  spentAmount   Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  project ClubProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
+
+/// Historial del proyecto: cambios de estado y notas.
+model ClubProjectEvent {
+  id         String   @id @default(cuid())
+  projectId  String
+  /// status | note
+  kind       String
+  fromStatus String?
+  toStatus   String?
+  note       String?
+  author     String?
+  createdAt  DateTime @default(now())
+
+  project ClubProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+/// Archivos del proyecto: planos, presupuestos, fotos, PDFs (guardados en Firebase Storage).
+model ClubProjectAttachment {
+  id          String   @id @default(cuid())
+  projectId   String
+  /// plan | budget | photo | document | other
+  kind        String
+  name        String
+  url         String
+  contentType String
+  size        Int
+  author      String?
+  createdAt   DateTime @default(now())
+
+  project ClubProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId, createdAt])
 }
