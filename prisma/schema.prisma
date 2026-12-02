@@ -124,6 +124,7 @@ model Company {
   membershipPlans       MembershipPlan[]
   clubEvents            ClubEvent[]
   clubProjects          ClubProject[]
+  costCenters           CostCenter[]
 }
 
 model Municipality {
@@ -376,6 +377,7 @@ model Club {
   events                ClubEvent[]
   eventOrders           EventOrder[]
   projects              ClubProject[]
+  costCenters           CostCenter[]
 
   @@index([companyId])
   @@index([companyId, name])
@@ -774,6 +776,7 @@ model FinancialTransaction {
   id          String                   @id @default(cuid())
   companyId   String
   clubId      String?
+  costCenterId String?
   type        FinancialTransactionType
   category    String
   amount      Decimal                  @db.Decimal(12, 2)
@@ -786,13 +789,15 @@ model FinancialTransaction {
   createdAt   DateTime                 @default(now())
   updatedAt   DateTime                 @updatedAt
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  club    Club?   @relation(fields: [clubId], references: [id], onDelete: SetNull)
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  club       Club?       @relation(fields: [clubId], references: [id], onDelete: SetNull)
+  costCenter CostCenter? @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
 
   @@index([companyId])
   @@index([clubId])
   @@index([companyId, type])
   @@index([companyId, occurredAt])
+  @@index([costCenterId])
 }
 
 model PlayerPayment {
@@ -2685,6 +2690,27 @@ model ClubProjectAttachment {
   project ClubProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId, createdAt])
+}
+
+/// Centro de costos (área del club: Fútbol, Buffet, Instalaciones, Administración...) para
+/// clasificar movimientos financieros más allá de la categoría libre.
+model CostCenter {
+  id        String   @id @default(cuid())
+  companyId String
+  clubId    String
+  name      String
+  color     String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company      Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  club         Club                  @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  transactions FinancialTransaction[]
+
+  @@unique([clubId, name])
+  @@index([companyId])
+  @@index([clubId, active])
 }
 
 /// Cuenta de Instagram (profesional) conectada por el club para publicar sus novedades.

@@ -8,6 +8,7 @@ import { FirebaseAuthGuard } from './common/guards/firebase-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { FirebaseModule } from './firebase/firebase.module';
 import { FinanceTransactionsModule } from './finance-transactions/finance-transactions.module';
+import { CostCentersModule } from './cost-centers/cost-centers.module';
 import { FacilitiesModule } from './facilities/facilities.module';
 import { HealthModule } from './health/health.module';
 import { InjuriesModule } from './injuries/injuries.module';
@@ -95,6 +96,7 @@ import { ClubAccessModule } from './club-access/club-access.module';
     StandingsModule,
     ShopModule,
     FinanceTransactionsModule,
+    CostCentersModule,
     FacilitiesModule,
     PlayerPaymentsModule,
     TrainingSessionsModule,
