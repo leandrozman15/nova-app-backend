@@ -19,6 +19,7 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "claims:backfill": "node scripts/backfill-user-claims.mjs",
+    "demo:clean-placeholder-data": "node scripts/clean-demo-placeholder-data.mjs",
     "firestore:audit-tenant-fields": "node scripts/audit-firestore-tenant-fields.mjs",
     "firestore:backfill-club-company": "node scripts/backfill-legacy-club-company.mjs",
     "padel:backfill-match-results": "ts-node scripts/backfill-padel-match-results.ts",
