@@ -125,6 +125,7 @@ model Company {
   clubEvents            ClubEvent[]
   clubProjects          ClubProject[]
   costCenters           CostCenter[]
+  budgets               Budget[]
 }
 
 model Municipality {
@@ -378,6 +379,7 @@ model Club {
   eventOrders           EventOrder[]
   projects              ClubProject[]
   costCenters           CostCenter[]
+  budgets               Budget[]
 
   @@index([companyId])
   @@index([companyId, name])
@@ -2711,6 +2713,27 @@ model CostCenter {
   @@unique([clubId, name])
   @@index([companyId])
   @@index([clubId, active])
+}
+
+/// Presupuesto por categoría y mes, para comparar contra lo efectivamente ingresado/gastado.
+model Budget {
+  id            String                   @id @default(cuid())
+  companyId     String
+  clubId        String
+  year          Int
+  month         Int
+  type          FinancialTransactionType
+  category      String
+  plannedAmount Decimal                  @db.Decimal(12, 2)
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  club    Club    @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@unique([clubId, year, month, type, category])
+  @@index([companyId])
+  @@index([clubId, year, month])
 }
 
 /// Cuenta de Instagram (profesional) conectada por el club para publicar sus novedades.
