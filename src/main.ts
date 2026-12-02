@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import compression from 'compression';
 import helmet from 'helmet';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -41,6 +42,24 @@ async function bootstrap() {
     origin: corsOrigin === '*' ? '*' : origins,
     credentials: allowCredentials,
   });
+
+  // Documentación de la API: apagada por defecto (el schema completo de 56+ endpoints
+  // no debería quedar expuesto públicamente en producción sin querer). Se activa
+  // explícitamente con SWAGGER_ENABLED=true (pensado para dev/staging, o producción
+  // detrás de su propio control de acceso).
+  if (config.get<string>('SWAGGER_ENABLED', 'false').toLowerCase() === 'true') {
+    const swaggerPath = config.get<string>('SWAGGER_PATH', 'docs');
+    const document = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder()
+        .setTitle('Fluxion Sport API')
+        .setDescription('API del backend de Fluxion Sport (clubes, ligas, municipios, economía e instalaciones).')
+        .setVersion('1.0')
+        .addBearerAuth()
+        .build(),
+    );
+    SwaggerModule.setup(swaggerPath, app, document);
+  }
 
   const port = Number(config.get<string>('PORT', '3001'));
   await app.listen(port, '0.0.0.0');
