@@ -63,6 +63,7 @@ export class FinanceTransactionsService {
       where,
       include: {
         club: { select: { id: true, name: true } },
+        costCenter: { select: { id: true, name: true, color: true } },
       },
       orderBy: { occurredAt: 'desc' as const },
       skip: pagination?.skip,
@@ -96,7 +97,7 @@ export class FinanceTransactionsService {
   async getById(companyId: string, id: string) {
     const transaction = await this.prisma.financialTransaction.findFirst({
       where: { companyId, id },
-      include: { club: true },
+      include: { club: true, costCenter: { select: { id: true, name: true, color: true } } },
     });
 
     if (!transaction) {
@@ -116,6 +117,7 @@ export class FinanceTransactionsService {
         currency: dto.currency,
         occurredAt: dto.occurredAt,
         clubId: dto.clubId,
+        costCenterId: dto.costCenterId || null,
         description: dto.description,
         reference: dto.reference,
       },
@@ -134,6 +136,7 @@ export class FinanceTransactionsService {
         currency: dto.currency,
         occurredAt: dto.occurredAt,
         clubId: dto.clubId,
+        costCenterId: dto.costCenterId === undefined ? undefined : dto.costCenterId || null,
         description: dto.description,
         reference: dto.reference,
         archivedAt:

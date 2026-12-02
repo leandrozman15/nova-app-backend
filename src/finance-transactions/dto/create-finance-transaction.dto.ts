@@ -29,6 +29,10 @@ export class CreateFinanceTransactionDto {
 
   @IsOptional()
   @IsString()
+  costCenterId?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(300)
   description?: string;
 

@@ -31,6 +31,11 @@ export class UpdateFinanceTransactionDto {
   @IsString()
   clubId?: string;
 
+  /** String vacío quita el centro de costos asignado. */
+  @IsOptional()
+  @IsString()
+  costCenterId?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(300)
