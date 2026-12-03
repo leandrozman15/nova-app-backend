@@ -1,13 +1,17 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { FinancialTransactionType } from '@prisma/client';
 
+import { AccountingService } from '../accounting/accounting.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateFinanceTransactionDto } from './dto/create-finance-transaction.dto';
 import { UpdateFinanceTransactionDto } from './dto/update-finance-transaction.dto';
 
 @Injectable()
 export class FinanceTransactionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly accounting: AccountingService,
+  ) {}
 
   async summary(companyId: string, filters?: { from?: string; to?: string; clubId?: string }) {
     const where = {
@@ -107,8 +111,8 @@ export class FinanceTransactionsService {
     return transaction;
   }
 
-  create(companyId: string, dto: CreateFinanceTransactionDto) {
-    return this.prisma.financialTransaction.create({
+  async create(companyId: string, dto: CreateFinanceTransactionDto) {
+    const created = await this.prisma.financialTransaction.create({
       data: {
         companyId,
         type: dto.type as FinancialTransactionType,
@@ -122,12 +126,16 @@ export class FinanceTransactionsService {
         reference: dto.reference,
       },
     });
+    // Si el club tiene plan de cuentas activo, el movimiento se contabiliza solo
+    // (partida doble); si no, queda igual que antes (solo en la planilla de caja).
+    await this.accounting.postAutoEntryForTransaction(companyId, created);
+    return created;
   }
 
   async update(companyId: string, id: string, dto: UpdateFinanceTransactionDto) {
     await this.getById(companyId, id);
 
-    return this.prisma.financialTransaction.update({
+    const updated = await this.prisma.financialTransaction.update({
       where: { id },
       data: {
         type: dto.type as FinancialTransactionType | undefined,
@@ -143,11 +151,14 @@ export class FinanceTransactionsService {
           dto.archived === undefined ? undefined : dto.archived ? new Date() : null,
       },
     });
+    await this.accounting.repostAutoEntryForTransaction(companyId, updated);
+    return updated;
   }
 
   async remove(companyId: string, id: string) {
     await this.getById(companyId, id);
 
+    await this.accounting.removeAutoEntryForTransaction(companyId, id);
     await this.prisma.financialTransaction.delete({ where: { id } });
 
     return { ok: true };

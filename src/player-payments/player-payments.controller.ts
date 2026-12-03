@@ -31,6 +31,12 @@ export class PlayerPaymentsController {
     private readonly prisma: PrismaService,
   ) {}
 
+  @Roles('admin', 'manager', 'club_admin', 'coordinator')
+  @Get('aging')
+  receivablesAging(@Req() req: unknown, @Query('clubId') clubId: string) {
+    return this.playerPaymentsService.receivablesAging(requireCompanyId(req), clubId);
+  }
+
   @Roles('admin', 'manager', 'coach', 'player', 'member')
   @Get()
   async list(

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 
 import { Roles } from '../common/decorators/roles.decorator';
 import { parseBooleanFlag } from '../common/http/pagination';
@@ -60,5 +60,15 @@ export class AccountingController {
   @Get('trial-balance')
   trialBalance(@Req() req: unknown, @Query('clubId') clubId: string, @Query('asOf') asOf?: string) {
     return this.accountingService.trialBalance(requireCompanyId(req), clubId, asOf);
+  }
+
+  @Get('accounts/:id/ledger')
+  accountLedger(@Req() req: unknown, @Param('id') id: string) {
+    return this.accountingService.accountLedger(requireCompanyId(req), id);
+  }
+
+  @Delete('journal-entries/:id')
+  deleteJournalEntry(@Req() req: unknown, @Param('id') id: string) {
+    return this.accountingService.deleteManualJournalEntry(requireCompanyId(req), id);
   }
 }

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import { AccountingService } from '../accounting/accounting.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePayableDto, CreateSupplierDto, RegisterPayablePaymentDto, UpdateSupplierDto } from './dto/suppliers.dto';
 
@@ -13,7 +14,10 @@ const AGING_BUCKETS = [
 
 @Injectable()
 export class SuppliersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly accounting: AccountingService,
+  ) {}
 
   private async club(companyId: string, clubId: string) {
     const club = await this.prisma.club.findFirst({ where: { id: clubId, companyId } });
@@ -86,7 +90,7 @@ export class SuppliersService {
     await this.club(companyId, dto.clubId);
     const supplier = await this.supplier(companyId, dto.supplierId);
     if (supplier.clubId !== dto.clubId) throw new BadRequestException('El proveedor pertenece a otro club');
-    return this.prisma.payable.create({
+    const payable = await this.prisma.payable.create({
       data: {
         companyId,
         clubId: dto.clubId,
@@ -99,16 +103,21 @@ export class SuppliersService {
       },
       include: { supplier: true },
     });
+    await this.accounting.postPayableCreated(companyId, payable, supplier.name);
+    return payable;
   }
 
   async registerPayment(companyId: string, id: string, dto: RegisterPayablePaymentDto) {
-    const payable = await this.payable(companyId, id);
+    const payable = await this.prisma.payable.findFirst({ where: { id, companyId }, include: { supplier: true } });
+    if (!payable) throw new NotFoundException('Payable not found');
     const newPaid = Number(payable.paidAmount) + dto.amount;
     if (newPaid > Number(payable.amount) + 0.01) {
       throw new BadRequestException('El pago supera el saldo pendiente de la factura');
     }
     const status = newPaid >= Number(payable.amount) - 0.01 ? 'paid' : 'partially_paid';
-    return this.prisma.payable.update({ where: { id }, data: { paidAmount: newPaid, status } });
+    const updated = await this.prisma.payable.update({ where: { id }, data: { paidAmount: newPaid, status } });
+    await this.accounting.postPayablePayment(companyId, payable.clubId, id, dto.amount, payable.supplier.name);
+    return updated;
   }
 
   /// Antigüedad de saldos: agrupa lo pendiente de pago (no "paid") en baldes de días de atraso,

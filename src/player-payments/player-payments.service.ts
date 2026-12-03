@@ -201,6 +201,56 @@ export class PlayerPaymentsService {
     return created;
   }
 
+  /// Antigüedad de saldos de las cuotas de socios (cuentas por cobrar): agrupa lo pendiente
+  /// en baldes de días de atraso, con el detalle por socio — el espejo de la antigüedad de
+  /// saldos de proveedores, pero del lado de lo que el club tiene que cobrar.
+  async receivablesAging(companyId: string, clubId: string) {
+    const BUCKETS = [
+      { label: '0-30', min: 0, max: 30 },
+      { label: '31-60', min: 31, max: 60 },
+      { label: '61-90', min: 61, max: 90 },
+      { label: '90+', min: 91, max: Infinity },
+    ] as const;
+
+    const rows = await this.prisma.playerPayment.findMany({
+      where: { companyId, clubId, status: { not: 'paid' } },
+      include: { player: { select: { firstName: true, lastName: true } } },
+    });
+
+    const now = Date.now();
+    const totals: Record<string, number> = Object.fromEntries(BUCKETS.map((b) => [b.label, 0]));
+    const byPlayer = new Map<string, { playerName: string; buckets: Record<string, number>; total: number }>();
+    let grandTotal = 0;
+
+    for (const r of rows) {
+      const pending = Number(r.amount);
+      if (pending <= 0) continue;
+      const impliedDue = r.dueDate ?? new Date(r.year, r.month, 0, 12);
+      const daysOverdue = Math.max(0, Math.floor((now - impliedDue.getTime()) / (1000 * 60 * 60 * 24)));
+      const bucket = BUCKETS.find((b) => daysOverdue >= b.min && daysOverdue <= b.max) ?? BUCKETS[0];
+
+      totals[bucket.label] += pending;
+      grandTotal += pending;
+
+      const playerName = [r.player?.lastName, r.player?.firstName].filter(Boolean).join(', ') || 'Socio sin nombre';
+      const entry = byPlayer.get(r.playerId) ?? {
+        playerName,
+        buckets: Object.fromEntries(BUCKETS.map((b) => [b.label, 0])),
+        total: 0,
+      };
+      entry.buckets[bucket.label] += pending;
+      entry.total += pending;
+      byPlayer.set(r.playerId, entry);
+    }
+
+    return {
+      buckets: BUCKETS.map((b) => b.label),
+      totals,
+      grandTotal,
+      byPlayer: Array.from(byPlayer.values()).sort((a, b) => b.total - a.total),
+    };
+  }
+
   async update(companyId: string, id: string, dto: UpdatePlayerPaymentDto) {
     const current = await this.getById(companyId, id);
     const nextStatus = dto.status;

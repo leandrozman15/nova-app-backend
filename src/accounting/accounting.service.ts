@@ -149,6 +149,218 @@ export class AccountingService {
     });
   }
 
+  private normalize(value: string) {
+    return value
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .trim()
+      .toLowerCase();
+  }
+
+  /// Resuelve a qué cuenta del plan imputar una transacción operativa (categoría libre, elegida
+  /// por quien carga el movimiento) sin pedirle a nadie que la clasifique contablemente a mano:
+  /// busca una cuenta de Ingreso/Egreso cuyo nombre matchee la categoría, y si no hay ninguna
+  /// cae en "Otros Ingresos"/"Otros Egresos". Null si el club todavía no tiene plan de cuentas.
+  private async resolveCategoryAccount(
+    companyId: string,
+    clubId: string,
+    type: 'income' | 'expense',
+    category: string,
+  ) {
+    const accountType = type === 'income' ? 'income' : 'expense';
+    const candidates = await this.prisma.chartAccount.findMany({
+      where: { companyId, clubId, type: accountType, active: true },
+    });
+    if (candidates.length === 0) return null;
+    const needle = this.normalize(category);
+    const match =
+      candidates.find((a) => this.normalize(a.name) === needle) ??
+      candidates.find((a) => this.normalize(a.name).includes(needle) || needle.includes(this.normalize(a.name)));
+    if (match) return match;
+    const fallbackName = type === 'income' ? 'otros ingresos' : 'otros egresos';
+    return candidates.find((a) => this.normalize(a.name) === fallbackName) ?? candidates[0];
+  }
+
+  private async cashAccount(companyId: string, clubId: string) {
+    return this.prisma.chartAccount.findFirst({
+      where: { companyId, clubId, active: true, name: { contains: 'Caja', mode: 'insensitive' } },
+    });
+  }
+
+  /// Contabilización automática: cada vez que se carga, edita o borra un movimiento de caja
+  /// operativo (cobro de cuota, pago de proveedor, cualquier ingreso/egreso manual), el sistema
+  /// posta (o reposta) solo el asiento de partida doble correspondiente, sin que nadie tenga que
+  /// tipear manualmente debe/haber para cada movimiento del día a día — el libro diario manual
+  /// queda reservado para ajustes contables que no vienen de un movimiento de caja.
+  async postAutoEntryForTransaction(
+    companyId: string,
+    transaction: {
+      id: string;
+      clubId: string | null;
+      type: 'income' | 'expense';
+      category: string;
+      amount: Prisma.Decimal | number | string;
+      occurredAt: Date;
+      description?: string | null;
+      costCenterId?: string | null;
+    },
+  ) {
+    if (!transaction.clubId) return null;
+    const [cash, categoryAccount] = await Promise.all([
+      this.cashAccount(companyId, transaction.clubId),
+      this.resolveCategoryAccount(companyId, transaction.clubId, transaction.type, transaction.category),
+    ]);
+    if (!cash || !categoryAccount) return null; // El club todavía no activó el plan de cuentas.
+
+    const amount = Number(transaction.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+
+    const debitAccountId = transaction.type === 'income' ? cash.id : categoryAccount.id;
+    const creditAccountId = transaction.type === 'income' ? categoryAccount.id : cash.id;
+
+    return this.prisma.journalEntry.create({
+      data: {
+        companyId,
+        clubId: transaction.clubId,
+        date: transaction.occurredAt,
+        description: transaction.description?.trim() || `${transaction.category} (automático)`,
+        sourceTransactionId: transaction.id,
+        lines: {
+          create: [
+            { accountId: debitAccountId, costCenterId: transaction.costCenterId ?? undefined, debit: amount, credit: 0 },
+            { accountId: creditAccountId, costCenterId: transaction.costCenterId ?? undefined, debit: 0, credit: amount },
+          ],
+        },
+      },
+    });
+  }
+
+  /// Vuelve a contabilizar un movimiento ya existente (cambió el monto, la categoría o el tipo):
+  /// borra el asiento automático anterior y postea uno nuevo con los datos actuales.
+  async repostAutoEntryForTransaction(
+    companyId: string,
+    transaction: Parameters<AccountingService['postAutoEntryForTransaction']>[1],
+  ) {
+    await this.prisma.journalEntry.deleteMany({ where: { companyId, sourceTransactionId: transaction.id } });
+    return this.postAutoEntryForTransaction(companyId, transaction);
+  }
+
+  /// Da de baja el asiento automático de un movimiento que se borró.
+  async removeAutoEntryForTransaction(companyId: string, transactionId: string) {
+    await this.prisma.journalEntry.deleteMany({ where: { companyId, sourceTransactionId: transactionId } });
+  }
+
+  /// Un asiento generado automáticamente (desde un movimiento operativo o una cuenta por pagar)
+  /// no se edita ni se borra a mano desde el libro diario: se corrige editando o borrando el
+  /// origen, que vuelve a contabilizarlo solo. Esto evita que el libro diario y la caja/los
+  /// proveedores queden desincronizados.
+  async deleteManualJournalEntry(companyId: string, id: string) {
+    const entry = await this.prisma.journalEntry.findFirst({ where: { id, companyId } });
+    if (!entry) throw new NotFoundException('Journal entry not found');
+    if (entry.sourceTransactionId || entry.reference?.startsWith('auto:')) {
+      throw new BadRequestException(
+        'Este asiento se generó automáticamente: para anularlo, editá o borrá su origen (el movimiento o la factura de proveedor).',
+      );
+    }
+    await this.prisma.journalEntry.delete({ where: { id } });
+    return { ok: true };
+  }
+
+  private async findAccount(companyId: string, clubId: string, code: string, fallbackType: string) {
+    return (
+      (await this.prisma.chartAccount.findFirst({ where: { companyId, clubId, code, active: true } })) ??
+      (await this.prisma.chartAccount.findFirst({
+        where: { companyId, clubId, type: fallbackType as Prisma.ChartAccountCreateInput['type'], active: true },
+      }))
+    );
+  }
+
+  /// Al registrar una factura de proveedor: Debe Proveedores y Compras (gasto devengado) /
+  /// Haber Cuentas por Pagar (el pasivo). Si el club no tiene plan de cuentas, no hace nada.
+  async postPayableCreated(
+    companyId: string,
+    payable: { id: string; clubId: string; amount: Prisma.Decimal | number | string; issuedAt: Date; invoiceNumber?: string | null },
+    supplierName: string,
+  ) {
+    const [expense, liability] = await Promise.all([
+      this.findAccount(companyId, payable.clubId, '5.4', 'expense'),
+      this.findAccount(companyId, payable.clubId, '2.1', 'liability'),
+    ]);
+    if (!expense || !liability) return null;
+    const amount = Number(payable.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    return this.prisma.journalEntry.create({
+      data: {
+        companyId,
+        clubId: payable.clubId,
+        date: payable.issuedAt,
+        description: `Factura ${payable.invoiceNumber ?? ''} de ${supplierName}`.trim(),
+        reference: `auto:payable:${payable.id}`,
+        lines: {
+          create: [
+            { accountId: expense.id, debit: amount, credit: 0 },
+            { accountId: liability.id, debit: 0, credit: amount },
+          ],
+        },
+      },
+    });
+  }
+
+  /// Al pagar (total o parcialmente) una factura de proveedor: Debe Cuentas por Pagar
+  /// (se cancela el pasivo) / Haber Caja y Bancos (sale la plata).
+  async postPayablePayment(companyId: string, clubId: string, payableId: string, amount: number, supplierName: string) {
+    const [cash, liability] = await Promise.all([
+      this.cashAccount(companyId, clubId),
+      this.findAccount(companyId, clubId, '2.1', 'liability'),
+    ]);
+    if (!cash || !liability || !Number.isFinite(amount) || amount <= 0) return null;
+    return this.prisma.journalEntry.create({
+      data: {
+        companyId,
+        clubId,
+        date: new Date(),
+        description: `Pago a ${supplierName}`,
+        reference: `auto:payable-payment:${payableId}:${Date.now()}`,
+        lines: {
+          create: [
+            { accountId: liability.id, debit: amount, credit: 0 },
+            { accountId: cash.id, debit: 0, credit: amount },
+          ],
+        },
+      },
+    });
+  }
+
+  /// Libro mayor de una cuenta: todos sus movimientos ordenados por fecha con saldo corrido,
+  /// para poder "entrar" a un número del balance y ver qué lo compone.
+  async accountLedger(companyId: string, accountId: string) {
+    const account = await this.account(companyId, accountId);
+    const lines = await this.prisma.journalEntryLine.findMany({
+      where: { accountId },
+      include: { journalEntry: true, costCenter: { select: { id: true, name: true, color: true } } },
+      orderBy: { journalEntry: { date: 'asc' } },
+    });
+    const debitNature = new Set(['asset', 'expense']);
+    let running = 0;
+    const movements = lines.map((line) => {
+      const delta = debitNature.has(account.type)
+        ? Number(line.debit) - Number(line.credit)
+        : Number(line.credit) - Number(line.debit);
+      running += delta;
+      return {
+        date: line.journalEntry.date,
+        description: line.journalEntry.description,
+        journalEntryId: line.journalEntryId,
+        sourceTransactionId: line.journalEntry.sourceTransactionId,
+        debit: Number(line.debit),
+        credit: Number(line.credit),
+        costCenter: line.costCenter,
+        runningBalance: running,
+      };
+    });
+    return { account, movements };
+  }
+
   // --- Libro diario (asientos de partida doble) ---
 
   async createJournalEntry(companyId: string, dto: CreateJournalEntryDto) {
