@@ -126,6 +126,10 @@ model Company {
   clubProjects          ClubProject[]
   costCenters           CostCenter[]
   budgets               Budget[]
+  chartAccounts         ChartAccount[]
+  journalEntries        JournalEntry[]
+  suppliers             Supplier[]
+  payables              Payable[]
 }
 
 model Municipality {
@@ -380,6 +384,10 @@ model Club {
   projects              ClubProject[]
   costCenters           CostCenter[]
   budgets               Budget[]
+  chartAccounts         ChartAccount[]
+  journalEntries        JournalEntry[]
+  suppliers             Supplier[]
+  payables              Payable[]
 
   @@index([companyId])
   @@index([companyId, name])
@@ -794,6 +802,8 @@ model FinancialTransaction {
   company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   club       Club?       @relation(fields: [clubId], references: [id], onDelete: SetNull)
   costCenter CostCenter? @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
+  /// Asiento contable que este movimiento generó automáticamente (partida doble), si corresponde.
+  journalEntry JournalEntry?
 
   @@index([companyId])
   @@index([clubId])
@@ -2709,6 +2719,8 @@ model CostCenter {
   company      Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
   club         Club                  @relation(fields: [clubId], references: [id], onDelete: Cascade)
   transactions FinancialTransaction[]
+  journalLines JournalEntryLine[]
+  payables     Payable[]
 
   @@unique([clubId, name])
   @@index([companyId])
@@ -2734,6 +2746,130 @@ model Budget {
   @@unique([clubId, year, month, type, category])
   @@index([companyId])
   @@index([clubId, year, month])
+}
+
+enum ChartAccountType {
+  asset
+  liability
+  equity
+  income
+  expense
+}
+
+/// Plan de cuentas contable del club (jerárquico), base del libro diario de partida doble.
+model ChartAccount {
+  id        String           @id @default(cuid())
+  companyId String
+  clubId    String
+  code      String
+  name      String
+  type      ChartAccountType
+  parentId  String?
+  active    Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  company  Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  club     Club               @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  parent   ChartAccount?      @relation("ChartAccountChildren", fields: [parentId], references: [id], onDelete: SetNull)
+  children ChartAccount[]     @relation("ChartAccountChildren")
+  lines    JournalEntryLine[]
+
+  @@unique([clubId, code])
+  @@index([companyId])
+  @@index([clubId, type])
+}
+
+/// Asiento contable (cabecera) de partida doble: la suma del debe debe igualar la del haber.
+model JournalEntry {
+  id          String   @id @default(cuid())
+  companyId   String
+  clubId      String
+  date        DateTime
+  description String
+  reference   String?
+  /// Movimiento operativo (cobro/pago) que generó este asiento automáticamente, si corresponde.
+  sourceTransactionId String? @unique
+  createdAt   DateTime @default(now())
+
+  company           Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  club              Club                  @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  sourceTransaction FinancialTransaction? @relation(fields: [sourceTransactionId], references: [id], onDelete: SetNull)
+  lines             JournalEntryLine[]
+
+  @@index([companyId])
+  @@index([clubId, date])
+}
+
+/// Línea del asiento: un movimiento de debe o haber contra una cuenta del plan de cuentas.
+model JournalEntryLine {
+  id             String  @id @default(cuid())
+  journalEntryId String
+  accountId      String
+  costCenterId   String?
+  debit          Decimal @db.Decimal(12, 2) @default(0)
+  credit         Decimal @db.Decimal(12, 2) @default(0)
+
+  journalEntry JournalEntry  @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account      ChartAccount  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  costCenter   CostCenter?   @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
+
+  @@index([journalEntryId])
+  @@index([accountId])
+}
+
+enum PayableStatus {
+  pending
+  partially_paid
+  paid
+  overdue
+}
+
+/// Proveedor del club (quien le factura al club, no quien le vende al socio).
+model Supplier {
+  id        String   @id @default(cuid())
+  companyId String
+  clubId    String
+  name      String
+  taxId     String?
+  email     String?
+  phone     String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  club     Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  payables Payable[]
+
+  @@unique([clubId, name])
+  @@index([companyId])
+}
+
+/// Cuenta por pagar: factura de un proveedor pendiente de cancelar, con vencimiento y antigüedad de saldo.
+model Payable {
+  id            String        @id @default(cuid())
+  companyId     String
+  clubId        String
+  supplierId    String
+  invoiceNumber String?
+  amount        Decimal       @db.Decimal(12, 2)
+  paidAmount    Decimal       @db.Decimal(12, 2) @default(0)
+  issuedAt      DateTime
+  dueAt         DateTime
+  status        PayableStatus @default(pending)
+  costCenterId  String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  club       Club        @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  supplier   Supplier    @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  costCenter CostCenter? @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([clubId, status])
+  @@index([clubId, dueAt])
 }
 
 /// Cuenta de Instagram (profesional) conectada por el club para publicar sus novedades.
