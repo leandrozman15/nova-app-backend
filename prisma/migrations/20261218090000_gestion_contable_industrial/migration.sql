@@ -55,6 +55,8 @@ CREATE TABLE "Supplier" (
     "taxId" TEXT,
     "email" TEXT,
     "phone" TEXT,
+    "address" TEXT,
+    "contactName" TEXT,
     "active" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,

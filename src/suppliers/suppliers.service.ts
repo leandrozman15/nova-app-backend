@@ -53,7 +53,16 @@ export class SuppliersService {
     const existing = await this.prisma.supplier.findFirst({ where: { companyId, clubId: dto.clubId, name } });
     if (existing) throw new BadRequestException('Ya existe un proveedor con ese nombre');
     return this.prisma.supplier.create({
-      data: { companyId, clubId: dto.clubId, name, taxId: dto.taxId, email: dto.email, phone: dto.phone },
+      data: {
+        companyId,
+        clubId: dto.clubId,
+        name,
+        taxId: dto.taxId,
+        email: dto.email,
+        phone: dto.phone,
+        address: dto.address,
+        contactName: dto.contactName,
+      },
     });
   }
 
@@ -61,7 +70,15 @@ export class SuppliersService {
     await this.supplier(companyId, id);
     return this.prisma.supplier.update({
       where: { id },
-      data: { name: dto.name?.trim(), taxId: dto.taxId, email: dto.email, phone: dto.phone, active: dto.active },
+      data: {
+        name: dto.name?.trim(),
+        taxId: dto.taxId,
+        email: dto.email,
+        phone: dto.phone,
+        address: dto.address,
+        contactName: dto.contactName,
+        active: dto.active,
+      },
     });
   }
 
