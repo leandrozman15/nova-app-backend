@@ -14,6 +14,8 @@ async function bootstrap() {
   app.set('trust proxy', 1);
   // Implantación de planillas de jugadores y fotos de productos: hasta 4 MB por pedido.
   app.useBodyParser('json', { limit: '4mb' });
+  // Estudio de Video: GitHub Actions sube el MP4 final (binario) a /render-jobs/:id/result.
+  app.useBodyParser('raw', { type: 'video/mp4', limit: '250mb' });
   // Respuestas JSON comprimidas (gzip): listas de clubes, agenda y productos pesan ~5 veces menos.
   // Cabeceras de seguridad; CORP cross-origin porque el front en otro dominio consume la API y los medios.
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));

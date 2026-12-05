@@ -126,6 +126,7 @@ model Company {
   clubProjects          ClubProject[]
   costCenters           CostCenter[]
   budgets               Budget[]
+  renderJobs            RenderJob[]
 }
 
 model Municipality {
@@ -286,6 +287,10 @@ model Club {
   logoUrl          String?
   // Foto de portada de la ficha pública (Storage del club, https).
   coverUrl         String?
+  /// Color de marca del club (hex, ej. "#16a34a") para el Estudio de Video y otras piezas gráficas.
+  brandColor       String?
+  /// Música de fondo opcional (libre de derechos, la sube el club) para sus videos.
+  musicUrl         String?
   description      String?
   sport            String?
   status           String?
@@ -380,6 +385,7 @@ model Club {
   projects              ClubProject[]
   costCenters           CostCenter[]
   budgets               Budget[]
+  renderJobs            RenderJob[]
 
   @@index([companyId])
   @@index([companyId, name])
@@ -2734,6 +2740,41 @@ model Budget {
   @@unique([clubId, year, month, type, category])
   @@index([companyId])
   @@index([clubId, year, month])
+}
+
+enum RenderJobStatus {
+  queued
+  rendering
+  done
+  error
+}
+
+/// Un video pedido por el club al Estudio de Video: props armadas por el backend,
+/// renderizadas en GitHub Actions (Remotion) y subidas de vuelta como MP4.
+/// El token autentica al runner de GitHub (no hay sesión de usuario) y se borra al terminar.
+model RenderJob {
+  id         String          @id @default(cuid())
+  companyId  String
+  clubId     String
+  /// promo | resultado | proximo_partido | evento
+  template   String
+  /// Props completas (branding del club + datos de la plantilla) que recibe Remotion.
+  props      Json
+  /// Token de un solo trabajo (se borra al terminar, ok o error).
+  token      String?         @unique
+  status     RenderJobStatus @default(queued)
+  error      String?
+  /// URL del MP4 final (Firebase Storage) una vez renderizado.
+  video      String?
+  createdAt  DateTime        @default(now())
+  finishedAt DateTime?
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  club    Club    @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([clubId, createdAt])
+  @@index([status, createdAt])
 }
 
 /// Cuenta de Instagram (profesional) conectada por el club para publicar sus novedades.

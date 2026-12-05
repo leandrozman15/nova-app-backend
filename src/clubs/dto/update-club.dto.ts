@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsHexColor,
   IsIn,
   IsInt,
   IsLatitude,
@@ -172,6 +173,18 @@ export class UpdateClubDto {
   @IsOptional()
   @IsPublicMediaUrl()
   coverUrl?: string | null;
+
+  /** Color de marca (hex) usado por el Estudio de Video y otras piezas gráficas. */
+  @ValidateIf((_, value) => value !== null)
+  @IsOptional()
+  @IsHexColor()
+  brandColor?: string | null;
+
+  /** Música de fondo (libre de derechos) para los videos del club. null la quita. */
+  @ValidateIf((_, value) => value !== null)
+  @IsOptional()
+  @IsPublicMediaUrl()
+  musicUrl?: string | null;
 
   /** % de seña sobre el precio del turno (0 a 100). */
   @IsOptional()

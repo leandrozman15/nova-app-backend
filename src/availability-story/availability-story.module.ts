@@ -18,5 +18,6 @@ import { AvailabilityStoryService } from './availability-story.service';
     AvailabilityStoryCronController,
   ],
   providers: [AvailabilityStoryService],
+  exports: [AvailabilityStoryService],
 })
 export class AvailabilityStoryModule {}
