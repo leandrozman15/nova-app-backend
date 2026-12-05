@@ -16,6 +16,7 @@ import { displayWhatsapp } from '../clubs/whatsapp';
 import { MediaStorageService } from '../firebase/media-storage.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CreateVideoDto, VideoTemplate } from './dto/videos.dto';
+import { StockPhotoService } from './stock-photo.service';
 
 const DEFAULT_REPO = 'leandrozman15/fluxion-sport';
 const WORKFLOW_FILE = 'render-video.yml';
@@ -55,7 +56,18 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly media: MediaStorageService,
     private readonly availability: AvailabilityStoryService,
+    private readonly stockPhoto: StockPhotoService,
   ) {}
+
+  /** Foto propia si hay, si no una de archivo bien buscada (deporte + lo que se promociona). */
+  private async backgroundFor(
+    own: string | null | undefined,
+    opts: { sport?: string | null; hint?: string | null; fallback: string },
+  ): Promise<string | null> {
+    if (own) return own;
+    const query = this.stockPhoto.queryFor(opts);
+    return this.stockPhoto.find(query);
+  }
 
   onModuleInit() {
     // Barrido cada 15 min: jobs colgados (runner caído, token perdido, etc.) hace más de 40 min
@@ -101,6 +113,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         musicUrl: true,
         whatsapp: true,
         timezone: true,
+        sport: true,
       },
     });
     if (!club) throw new NotFoundException('Club no encontrado');
@@ -144,7 +157,11 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         title: `Turnos libres en ${club.name}`,
         subtitle: withFree[0].title,
         bullets: bullets.slice(0, 6),
-        backgroundUrl: club.coverUrl,
+        backgroundUrl: await this.backgroundFor(club.coverUrl, {
+          sport: club.sport,
+          hint: 'empty court facility',
+          fallback: 'sports club facility',
+        }),
         ctaText: 'Reservá tu cancha',
       };
     }
@@ -157,7 +174,11 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         title: match.name,
         subtitle: match.audience ?? 'Inscripción abierta',
         bullets: (match.groups ?? []).flatMap((g) => g.lines ?? []).slice(0, 6),
-        backgroundUrl: club.coverUrl,
+        backgroundUrl: await this.backgroundFor(club.coverUrl, {
+          sport: club.sport,
+          hint: 'tournament championship',
+          fallback: 'sports tournament',
+        }),
         ctaText: 'Inscribite ahora',
       };
     }
@@ -168,7 +189,13 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
       title,
       subtitle: data?.subtitle ? String(data.subtitle) : undefined,
       bullets: Array.isArray(data?.bullets) ? (data!.bullets as unknown[]).map(String).slice(0, 6) : [],
-      backgroundUrl: data?.backgroundUrl ? String(data.backgroundUrl) : club.coverUrl,
+      backgroundUrl: data?.backgroundUrl
+        ? String(data.backgroundUrl)
+        : await this.backgroundFor(club.coverUrl, {
+            sport: club.sport,
+            hint: title,
+            fallback: 'sports club facility',
+          }),
       ctaText: data?.ctaText ? String(data.ctaText) : 'Más información',
     };
   }
@@ -193,6 +220,11 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
     autoFill: string | undefined,
     data: Record<string, unknown> | undefined,
   ) {
+    const backgroundUrl = await this.backgroundFor(null, {
+      sport: club.sport,
+      hint: 'stadium match celebration',
+      fallback: 'sports stadium',
+    });
     if (autoFill) {
       const m = await this.findClubMatch(companyId, clubId, autoFill);
       return {
@@ -203,6 +235,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         competition: m.league?.name ?? null,
         venue: m.venue ?? null,
         dateLabel: ddmmLabel(m.scheduledAt, club.timezone),
+        backgroundUrl,
       };
     }
     const required = ['homeTeamName', 'awayTeamName'];
@@ -217,6 +250,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
       competition: data?.competition ? String(data.competition) : null,
       venue: data?.venue ? String(data.venue) : null,
       dateLabel: data?.dateLabel ? String(data.dateLabel) : null,
+      backgroundUrl,
     };
   }
 
@@ -227,6 +261,11 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
     autoFill: string | undefined,
     data: Record<string, unknown> | undefined,
   ) {
+    const backgroundUrl = await this.backgroundFor(null, {
+      sport: club.sport,
+      hint: 'stadium floodlights',
+      fallback: 'sports stadium',
+    });
     if (autoFill) {
       const m = await this.findClubMatch(companyId, clubId, autoFill);
       return {
@@ -236,6 +275,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         venue: m.venue ?? null,
         dateLabel: ddmmLabel(m.scheduledAt, club.timezone),
         ctaText: 'Te esperamos',
+        backgroundUrl,
       };
     }
     const required = ['homeTeamName', 'awayTeamName', 'dateLabel'];
@@ -249,6 +289,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
       venue: data?.venue ? String(data.venue) : null,
       dateLabel: String(data!.dateLabel),
       ctaText: data?.ctaText ? String(data.ctaText) : 'Te esperamos',
+      backgroundUrl,
     };
   }
 
@@ -267,7 +308,11 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         subtitle: ev.venueName ?? undefined,
         dateLabel: ddmmLabel(ev.startsAt, club.timezone),
         bullets: ev.description ? [ev.description].slice(0, 6) : [],
-        backgroundUrl: ev.imageUrl ?? club.coverUrl,
+        backgroundUrl: await this.backgroundFor(ev.imageUrl ?? club.coverUrl, {
+          sport: club.sport,
+          hint: ev.name,
+          fallback: 'club event celebration',
+        }),
         ctaText: 'Conseguí tu entrada',
       };
     }
@@ -278,7 +323,13 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
       subtitle: data?.subtitle ? String(data.subtitle) : undefined,
       dateLabel: data?.dateLabel ? String(data.dateLabel) : undefined,
       bullets: Array.isArray(data?.bullets) ? (data!.bullets as unknown[]).map(String).slice(0, 6) : [],
-      backgroundUrl: data?.backgroundUrl ? String(data.backgroundUrl) : club.coverUrl,
+      backgroundUrl: data?.backgroundUrl
+        ? String(data.backgroundUrl)
+        : await this.backgroundFor(club.coverUrl, {
+            sport: club.sport,
+            hint: title,
+            fallback: 'club event celebration',
+          }),
       ctaText: data?.ctaText ? String(data.ctaText) : 'Más información',
     };
   }
