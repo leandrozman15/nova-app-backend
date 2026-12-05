@@ -245,6 +245,8 @@ export class ClubsService {
         publicCoaches: dto.publicCoaches,
         publicShop: dto.publicShop,
         coverUrl: dto.coverUrl,
+        brandColor: dto.brandColor,
+        musicUrl: dto.musicUrl,
         depositPercent: dto.depositPercent,
         lateFeeMode: dto.lateFeeMode,
         lateFeePercent: dto.lateFeePercent,
