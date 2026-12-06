@@ -390,6 +390,7 @@ export class SubscriptionsService {
       where: { id },
       include: {
         subscription: { select: { plan: { select: { name: true } } } },
+        club: { select: { salesAgentId: true } },
       },
     });
     if (!before) throw new NotFoundException('Mensualidad no encontrada');
@@ -425,6 +426,47 @@ export class SubscriptionsService {
     } else if (dto.status !== 'PAID' && before.status === 'PAID') {
       await this.prisma.financialTransaction.deleteMany({
         where: { reference },
+      });
+    }
+
+    // Comisión del vendedor de la cartera del club (si tiene uno asignado).
+    if (
+      dto.status === 'PAID' &&
+      before.status !== 'PAID' &&
+      before.club.salesAgentId
+    ) {
+      const agent = await this.prisma.salesAgent.findUnique({
+        where: { id: before.club.salesAgentId },
+      });
+      if (agent && agent.status === 'ACTIVE') {
+        const amount =
+          (Number(before.amount) * Number(agent.clubCommissionPct)) / 100;
+        await this.prisma.salesCommission.upsert({
+          where: { invoiceId: id },
+          create: {
+            agentId: agent.id,
+            clubId: before.clubId,
+            invoiceId: id,
+            period: before.period,
+            invoiceAmount: before.amount,
+            ratePct: agent.clubCommissionPct,
+            amount,
+          },
+          update: {
+            status: 'PENDING',
+            invoiceAmount: before.amount,
+            ratePct: agent.clubCommissionPct,
+            amount,
+            paidAt: null,
+            paymentRef: null,
+          },
+        });
+      }
+    } else if (dto.status !== 'PAID' && before.status === 'PAID') {
+      // Se revirtió el cobro: se anula la comisión salvo que ya se haya liquidado al vendedor.
+      await this.prisma.salesCommission.updateMany({
+        where: { invoiceId: id, status: 'PENDING' },
+        data: { status: 'VOID' },
       });
     }
 
