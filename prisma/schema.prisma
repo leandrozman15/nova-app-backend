@@ -291,6 +291,8 @@ model Club {
   brandColor       String?
   /// Música de fondo opcional (libre de derechos, la sube el club) para sus videos.
   musicUrl         String?
+  /// Vendedor a comisión de cuya cartera forma parte este club (programa de vendedores).
+  salesAgentId     String?
   description      String?
   sport            String?
   status           String?
@@ -328,6 +330,7 @@ model Club {
   updatedAt        DateTime @updatedAt
 
   company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  salesAgent   SalesAgent?   @relation("AgentClubs", fields: [salesAgentId], references: [id], onDelete: SetNull)
   municipality Municipality? @relation(fields: [municipalityId], references: [id], onDelete: SetNull)
   league       League?       @relation("LeagueClubs", fields: [leagueId], references: [id], onDelete: SetNull)
   primaryLeagues League[]    @relation("ClubPrimaryLeague")
@@ -386,10 +389,14 @@ model Club {
   costCenters           CostCenter[]
   budgets               Budget[]
   renderJobs            RenderJob[]
+  salesCommissions         SalesCommission[]
+  referralBonusesGiven     SalesReferralBonus[] @relation("ReferringClub")
+  referralBonusesReceived  SalesReferralBonus[] @relation("ReferredClub")
 
   @@index([companyId])
   @@index([companyId, name])
   @@index([leagueId])
+  @@index([salesAgentId])
   @@index([municipalityId])
   @@index([isPublic])
   emailSettings ClubEmailSettings?
@@ -1748,6 +1755,7 @@ model SubscriptionInvoice {
 
   subscription ClubSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
   club         Club             @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  commission   SalesCommission?
 
   @@unique([subscriptionId, period])
   @@index([status, dueDate])
@@ -3438,4 +3446,106 @@ model PadelResult {
 
   @@unique([profileId, tournamentId])
   @@index([profileId, createdAt])
+}
+
+// ─── Vendedores a comisión (clubes y, a futuro, colegios) ─────────────────────
+
+enum SalesAgentStatus {
+  ACTIVE
+  INACTIVE
+}
+
+/// Vendedor/a independiente a comisión: tiene un código propio, una cartera de
+/// clubes y cobra un % de cada mensualidad que esos clubes le pagan a Fluxion
+/// mientras siga activo (contrato de agencia).
+model SalesAgent {
+  id        String           @id @default(cuid())
+  /// Código de vendedor, único, el que usan las instituciones para sumarse a su cartera.
+  code      String           @unique
+  name      String
+  email     String?
+  phone     String?
+  city      String?
+  province  String?
+  status    SalesAgentStatus @default(ACTIVE)
+  /// % de comisión mensual sobre clubes de su cartera.
+  clubCommissionPct   Decimal @default(40) @db.Decimal(5, 2)
+  /// % de comisión mensual sobre colegios de su cartera (a futuro, Fluxion Edu).
+  schoolCommissionPct Decimal @default(35) @db.Decimal(5, 2)
+  notes         String?
+  /// Cuándo se dio de baja (deja de generar comisión nueva; lo ya devengado queda).
+  deactivatedAt DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  clubs       Club[]              @relation("AgentClubs")
+  commissions SalesCommission[]
+  bonuses     SalesReferralBonus[]
+
+  @@index([status])
+}
+
+enum SalesCommissionStatus {
+  /// Generada automáticamente al cobrarse la mensualidad; falta liquidar.
+  PENDING
+  /// Liquidada (pagada) al vendedor.
+  PAID
+  /// Anulada (p. ej. la mensualidad se revirtió).
+  VOID
+}
+
+/// Comisión de un vendedor sobre una mensualidad cobrada a un club de su cartera.
+/// Se genera sola cuando la mensualidad pasa a PAID en /platform/subscriptions.
+model SalesCommission {
+  id            String                 @id @default(cuid())
+  agentId       String
+  clubId        String
+  invoiceId     String                 @unique
+  /// Mes facturado, heredado de la mensualidad ("2026-12").
+  period        String
+  invoiceAmount Decimal                @db.Decimal(12, 2)
+  ratePct       Decimal                @db.Decimal(5, 2)
+  amount        Decimal                @db.Decimal(12, 2)
+  status        SalesCommissionStatus  @default(PENDING)
+  paidAt        DateTime?
+  paymentRef    String?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  agent   SalesAgent           @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  club    Club                 @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  invoice SubscriptionInvoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([agentId, period])
+  @@index([status])
+}
+
+enum ReferralBonusStatus {
+  /// El club referido se sumó; el mes bonificado todavía no se acreditó a mano.
+  PENDING
+  /// Un administrador ya acreditó el mes bonificado al club que refirió.
+  APPLIED
+}
+
+/// Mes bonificado: un club de la cartera de un vendedor recomendó a otro club,
+/// que también entra a esa cartera. Queda a mano del admin acreditar el mes
+/// (crédito/descuento en la próxima mensualidad) y marcarlo como aplicado acá.
+model SalesReferralBonus {
+  id              String              @id @default(cuid())
+  agentId         String
+  referringClubId String
+  referredClubId  String
+  status          ReferralBonusStatus @default(PENDING)
+  appliedAt       DateTime?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  agent         SalesAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  referringClub Club       @relation("ReferringClub", fields: [referringClubId], references: [id], onDelete: Cascade)
+  referredClub  Club       @relation("ReferredClub", fields: [referredClubId], references: [id], onDelete: Cascade)
+
+  @@unique([referringClubId, referredClubId])
+  @@index([agentId, status])
 }
