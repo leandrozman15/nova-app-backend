@@ -6,11 +6,22 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { summarizeWeather, type WeatherSummary } from './weather-summary';
+import {
+  hourAt,
+  summarizeWeather,
+  type OwmSlot,
+  type WeatherHour,
+  type WeatherSummary,
+} from './weather-summary';
 
 const TTL_MS = 45 * 60_000;
 const MAX_ENTRIES = 1000;
 const API = 'https://api.openweathermap.org/data/2.5';
+
+type CachedForecast = {
+  summary: WeatherSummary;
+  raw: { list: OwmSlot[]; city?: { timezone?: number } };
+};
 
 /**
  * Clima por coordenadas con OpenWeatherMap (plan gratis). Se guarda en memoria por zona
@@ -21,13 +32,29 @@ export class WeatherService {
   private readonly logger = new Logger(WeatherService.name);
   private readonly cache = new Map<
     string,
-    { at: number; value: WeatherSummary }
+    { at: number; value: CachedForecast }
   >();
-  private readonly inflight = new Map<string, Promise<WeatherSummary>>();
+  private readonly inflight = new Map<string, Promise<CachedForecast>>();
 
   constructor(private readonly config: ConfigService) {}
 
   async forecast(lat: number, lng: number): Promise<WeatherSummary> {
+    return (await this.cached(lat, lng)).summary;
+  }
+
+  /** Pronóstico puntual para la fecha y hora de un partido (o null si cae fuera de los ~5 días). */
+  async forecastAt(
+    lat: number,
+    lng: number,
+    at: Date,
+  ): Promise<WeatherHour | null> {
+    if (!Number.isFinite(at.getTime()))
+      throw new BadRequestException('Fecha inválida');
+    const { raw } = await this.cached(lat, lng);
+    return hourAt(raw, at.getTime());
+  }
+
+  private async cached(lat: number, lng: number): Promise<CachedForecast> {
     if (
       !Number.isFinite(lat) ||
       !Number.isFinite(lng) ||
@@ -50,7 +77,7 @@ export class WeatherService {
         this.cache.set(key, { at: Date.now(), value });
         return value;
       })
-      .catch((e) => {
+      .catch((e: unknown) => {
         // Si la API falla pero hay una copia vieja, mejor mostrar esa que nada.
         if (hit) return hit.value;
         throw e;
@@ -73,7 +100,7 @@ export class WeatherService {
   private async fetchAndSummarize(
     lat: number,
     lng: number,
-  ): Promise<WeatherSummary> {
+  ): Promise<CachedForecast> {
     const appid = this.config.get<string>('OPENWEATHER_API_KEY');
     if (!appid)
       throw new ServiceUnavailableException('El clima no está configurado');
@@ -81,6 +108,9 @@ export class WeatherService {
       this.get('forecast', lat, lng, appid),
       this.get('weather', lat, lng, appid).catch(() => null),
     ]);
-    return summarizeWeather(forecast, current);
+    return {
+      summary: summarizeWeather(forecast, current),
+      raw: forecast as CachedForecast['raw'],
+    };
   }
 }

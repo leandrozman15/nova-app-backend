@@ -1,4 +1,4 @@
-import { slotRisk, summarizeWeather, type OwmSlot } from './weather-summary';
+import { hourAt, slotRisk, summarizeWeather, type OwmSlot } from './weather-summary';
 
 const slot = (
   dt: number,
@@ -49,5 +49,18 @@ describe('weather-summary', () => {
     const list = Array.from({ length: 8 }, (_, i) => slot(t(i * 3)));
     expect(summarizeWeather({ list }, null, now).alert).toBeNull();
     expect(summarizeWeather({ list }, null, now).current).toBeNull();
+  });
+
+  it('encuentra la franja que cubre la hora de un partido', () => {
+    const list = Array.from({ length: 16 }, (_, i) =>
+      slot(t(i * 3), i === 5 ? { pop: 0.75, id: 500 } : {}),
+    );
+    // Partido a las 16 h del bloque que empieza en t(15): cae dentro de ese bloque.
+    const h = hourAt({ list }, (t(16) + 1800) * 1000);
+    expect(h?.time).toBe(new Date(t(15) * 1000).toISOString());
+    expect(h?.popPct).toBe(75);
+    expect(h?.risk).toBe('rain');
+    // Un partido a 10 días no tiene pronóstico todavía.
+    expect(hourAt({ list }, t(240) * 1000)).toBeNull();
   });
 });
