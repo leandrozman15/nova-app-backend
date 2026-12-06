@@ -17,6 +17,7 @@ import { loadChildTeams } from './child-teams';
 import { loadChildCallups } from './guardian-callups';
 import { respondToCallup } from './callup-response';
 import { loadClubCompetitions } from './guardian-competitions';
+import { loadLiveClubCompetitions } from './guardian-live-competitions';
 import { loadGuardianNews } from './guardian-news';
 import { roundMoney } from '../bookings/booking-time';
 import { buildClubFeed } from '../matches/club-feed';
@@ -234,10 +235,20 @@ export class FeePaymentsService {
     const clubs = new Map<string, string>();
     for (const c of children) clubs.set(c.clubId, c.companyId);
     return Promise.all(
-      [...clubs.entries()].map(async ([clubId, companyId]) => ({
-        clubId,
-        tournaments: await loadClubCompetitions(this.prisma, companyId, clubId),
-      })),
+      [...clubs.entries()].map(async ([clubId, companyId]) => {
+        const [vivas, almacen] = await Promise.all([
+          loadLiveClubCompetitions(this.prisma, companyId, clubId),
+          loadClubCompetitions(this.prisma, companyId, clubId),
+        ]);
+        // Las competencias vivas (fixture real) van primero; los documentos del
+        // gestor viejo solo se suman si no hay una viva con el mismo nombre.
+        const nombres = new Set(vivas.map((t) => t.name.trim().toLowerCase()));
+        const extras = almacen.filter(
+          (t) =>
+            !nombres.has(String((t as { name?: unknown }).name ?? '').trim().toLowerCase()),
+        );
+        return { clubId, tournaments: [...vivas, ...extras] };
+      }),
     );
   }
 
