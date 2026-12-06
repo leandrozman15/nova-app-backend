@@ -294,4 +294,66 @@ export class PlayerPaymentsService {
       throw new NotFoundException('Player not found');
     }
   }
+  /** Cuotas impagas de socios agrupadas por antigüedad del vencimiento. */
+  async receivablesAging(companyId: string, clubId: string) {
+    const BUCKETS = [
+      'Por vencer',
+      '1-30 días',
+      '31-60 días',
+      '61-90 días',
+      '+90 días',
+    ];
+    const rows = await this.prisma.playerPayment.findMany({
+      where: { companyId, clubId, status: { not: 'paid' } },
+      select: {
+        amount: true,
+        dueDate: true,
+        month: true,
+        year: true,
+        player: { select: { firstName: true, lastName: true } },
+      },
+    });
+    const now = new Date();
+    const bucketOf = (due: Date) => {
+      const dias = Math.floor((now.getTime() - due.getTime()) / 86400_000);
+      if (dias <= 0) return BUCKETS[0];
+      if (dias <= 30) return BUCKETS[1];
+      if (dias <= 60) return BUCKETS[2];
+      if (dias <= 90) return BUCKETS[3];
+      return BUCKETS[4];
+    };
+    const totals: Record<string, number> = Object.fromEntries(
+      BUCKETS.map((b) => [b, 0]),
+    );
+    const porJugador = new Map<
+      string,
+      { playerName: string; buckets: Record<string, number>; total: number }
+    >();
+    let grandTotal = 0;
+    for (const r of rows) {
+      const monto = Number(r.amount);
+      if (monto <= 0) continue;
+      // Sin vencimiento cargado: se asume el día 10 del mes de la cuota.
+      const due = r.dueDate ?? new Date(r.year, r.month - 1, 10);
+      const b = bucketOf(due);
+      totals[b] += monto;
+      grandTotal += monto;
+      const nombre = `${r.player.lastName}, ${r.player.firstName}`;
+      const fila = porJugador.get(nombre) ?? {
+        playerName: nombre,
+        buckets: Object.fromEntries(BUCKETS.map((x) => [x, 0])),
+        total: 0,
+      };
+      fila.buckets[b] += monto;
+      fila.total += monto;
+      porJugador.set(nombre, fila);
+    }
+    return {
+      buckets: BUCKETS,
+      totals,
+      grandTotal,
+      byPlayer: [...porJugador.values()].sort((a, b) => b.total - a.total),
+    };
+  }
+
 }

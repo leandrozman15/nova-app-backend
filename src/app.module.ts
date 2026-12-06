@@ -58,6 +58,7 @@ import { StandingsModule } from './standings/standings.module';
 import { ShopModule } from './shop/shop.module';
 import { VideosModule } from './videos/videos.module';
 import { SalesAgentsModule } from './sales-agents/sales-agents.module';
+import { SuppliersModule } from './suppliers/suppliers.module';
 import { TeamsModule } from './teams/teams.module';
 import { TrainingSessionsModule } from './training-sessions/training-sessions.module';
 import { BuffetModule } from './buffet/buffet.module';
@@ -100,6 +101,7 @@ import { ClubAccessModule } from './club-access/club-access.module';
     ShopModule,
     VideosModule,
     SalesAgentsModule,
+    SuppliersModule,
     FinanceTransactionsModule,
     CostCentersModule,
     BudgetsModule,

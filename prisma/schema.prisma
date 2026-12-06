@@ -2727,6 +2727,7 @@ model CostCenter {
   @@unique([clubId, name])
   @@index([companyId])
   @@index([clubId, active])
+  payables Payable[]
 }
 
 /// Presupuesto por categoría y mes, para comparar contra lo efectivamente ingresado/gastado.
@@ -3548,4 +3549,56 @@ model SalesReferralBonus {
 
   @@unique([referringClubId, referredClubId])
   @@index([agentId, status])
+}
+
+/// Estado de una factura de proveedor (lo vencido se calcula al leer, según el vencimiento).
+enum PayableStatus {
+  pending
+  partially_paid
+  paid
+}
+
+/// Proveedor del club (buffet, indumentaria, servicios, mantenimiento...).
+model Supplier {
+  id          String   @id @default(cuid())
+  companyId   String
+  clubId      String
+  name        String
+  taxId       String?
+  email       String?
+  phone       String?
+  address     String?
+  contactName String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  club     Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  payables Payable[]
+
+  @@index([companyId, clubId])
+}
+
+/// Factura de proveedor con vencimiento y pagos parciales (cuentas por pagar).
+model Payable {
+  id            String        @id @default(cuid())
+  companyId     String
+  clubId        String
+  supplierId    String
+  invoiceNumber String?
+  amount        Decimal       @db.Decimal(12, 2)
+  paidAmount    Decimal       @default(0) @db.Decimal(12, 2)
+  issuedAt      DateTime
+  dueAt         DateTime
+  status        PayableStatus @default(pending)
+  costCenterId  String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  club       Club        @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  supplier   Supplier    @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  costCenter CostCenter? @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, clubId, status])
+  @@index([supplierId])
 }
