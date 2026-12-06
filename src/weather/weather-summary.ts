@@ -77,6 +77,43 @@ const MESSAGE: Record<WeatherRisk, string> = {
 const dayKey = (dt: number, tzOffsetSec: number) =>
   new Date((dt + tzOffsetSec) * 1000).toISOString().slice(0, 10);
 
+const toHour = (s: OwmSlot): WeatherHour => ({
+  time: new Date(s.dt * 1000).toISOString(),
+  temp: Math.round(s.main.temp),
+  popPct: Math.round((s.pop ?? 0) * 100),
+  windKmh: kmh(Math.max(s.wind?.speed ?? 0, s.wind?.gust ?? 0)),
+  rainMm: Math.round((s.rain?.['3h'] ?? 0) * 10) / 10,
+  description: s.weather[0]?.description ?? '',
+  icon: s.weather[0]?.icon ?? '01d',
+  risk: slotRisk(s),
+});
+
+/**
+ * Bloque del pronóstico que cubre un momento puntual (un partido, por ejemplo).
+ * Cada bloque de OpenWeatherMap abarca 3 horas desde su `dt`; si el momento pedido
+ * cae fuera de los ~5 días del plan gratis, no hay pronóstico y se devuelve null.
+ */
+export function hourAt(
+  forecast: { list: OwmSlot[] },
+  atMs: number,
+): WeatherHour | null {
+  const THREE_H = 3 * 3600_000;
+  let best: OwmSlot | null = null;
+  let bestDist = Infinity;
+  for (const s of forecast.list) {
+    const start = s.dt * 1000;
+    const center = start + THREE_H / 2;
+    const dist = Math.abs(atMs - center);
+    if (dist < bestDist) {
+      best = s;
+      bestDist = dist;
+    }
+  }
+  // Más de un bloque y medio de distancia: el momento pedido no está cubierto.
+  if (!best || bestDist > THREE_H * 1.5) return null;
+  return toHour(best);
+}
+
 export function summarizeWeather(
   forecast: { list: OwmSlot[]; city?: { timezone?: number } },
   current: {
@@ -91,16 +128,7 @@ export function summarizeWeather(
     (s) => s.dt * 1000 >= now - 3 * 3600_000,
   );
 
-  const next24h: WeatherHour[] = upcoming.slice(0, 8).map((s) => ({
-    time: new Date(s.dt * 1000).toISOString(),
-    temp: Math.round(s.main.temp),
-    popPct: Math.round((s.pop ?? 0) * 100),
-    windKmh: kmh(Math.max(s.wind?.speed ?? 0, s.wind?.gust ?? 0)),
-    rainMm: Math.round((s.rain?.['3h'] ?? 0) * 10) / 10,
-    description: s.weather[0]?.description ?? '',
-    icon: s.weather[0]?.icon ?? '01d',
-    risk: slotRisk(s),
-  }));
+  const next24h: WeatherHour[] = upcoming.slice(0, 8).map(toHour);
 
   const byDay = new Map<string, OwmSlot[]>();
   for (const s of upcoming) {
