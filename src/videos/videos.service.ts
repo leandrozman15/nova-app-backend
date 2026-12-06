@@ -57,6 +57,11 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
     private readonly availability: AvailabilityStoryService,
   ) {}
 
+  /** Foto propia del club si hay; si no, el template cae al fondo con el color de marca. */
+  private async backgroundFor(own: string | null | undefined): Promise<string | null> {
+    return own ?? null;
+  }
+
   onModuleInit() {
     // Barrido cada 15 min: jobs colgados (runner caído, token perdido, etc.) hace más de 40 min
     // pasan a error para no quedar "rendering" para siempre.
@@ -101,6 +106,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         musicUrl: true,
         whatsapp: true,
         timezone: true,
+        sport: true,
       },
     });
     if (!club) throw new NotFoundException('Club no encontrado');
@@ -144,7 +150,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         title: `Turnos libres en ${club.name}`,
         subtitle: withFree[0].title,
         bullets: bullets.slice(0, 6),
-        backgroundUrl: club.coverUrl,
+        backgroundUrl: await this.backgroundFor(club.coverUrl),
         ctaText: 'Reservá tu cancha',
       };
     }
@@ -157,7 +163,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         title: match.name,
         subtitle: match.audience ?? 'Inscripción abierta',
         bullets: (match.groups ?? []).flatMap((g) => g.lines ?? []).slice(0, 6),
-        backgroundUrl: club.coverUrl,
+        backgroundUrl: await this.backgroundFor(club.coverUrl),
         ctaText: 'Inscribite ahora',
       };
     }
@@ -168,7 +174,9 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
       title,
       subtitle: data?.subtitle ? String(data.subtitle) : undefined,
       bullets: Array.isArray(data?.bullets) ? (data!.bullets as unknown[]).map(String).slice(0, 6) : [],
-      backgroundUrl: data?.backgroundUrl ? String(data.backgroundUrl) : club.coverUrl,
+      backgroundUrl: data?.backgroundUrl
+        ? String(data.backgroundUrl)
+        : await this.backgroundFor(club.coverUrl),
       ctaText: data?.ctaText ? String(data.ctaText) : 'Más información',
     };
   }
@@ -193,6 +201,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
     autoFill: string | undefined,
     data: Record<string, unknown> | undefined,
   ) {
+    const backgroundUrl: string | null = null;
     if (autoFill) {
       const m = await this.findClubMatch(companyId, clubId, autoFill);
       return {
@@ -203,6 +212,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         competition: m.league?.name ?? null,
         venue: m.venue ?? null,
         dateLabel: ddmmLabel(m.scheduledAt, club.timezone),
+        backgroundUrl,
       };
     }
     const required = ['homeTeamName', 'awayTeamName'];
@@ -217,6 +227,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
       competition: data?.competition ? String(data.competition) : null,
       venue: data?.venue ? String(data.venue) : null,
       dateLabel: data?.dateLabel ? String(data.dateLabel) : null,
+      backgroundUrl,
     };
   }
 
@@ -227,6 +238,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
     autoFill: string | undefined,
     data: Record<string, unknown> | undefined,
   ) {
+    const backgroundUrl: string | null = null;
     if (autoFill) {
       const m = await this.findClubMatch(companyId, clubId, autoFill);
       return {
@@ -236,6 +248,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         venue: m.venue ?? null,
         dateLabel: ddmmLabel(m.scheduledAt, club.timezone),
         ctaText: 'Te esperamos',
+        backgroundUrl,
       };
     }
     const required = ['homeTeamName', 'awayTeamName', 'dateLabel'];
@@ -249,6 +262,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
       venue: data?.venue ? String(data.venue) : null,
       dateLabel: String(data!.dateLabel),
       ctaText: data?.ctaText ? String(data.ctaText) : 'Te esperamos',
+      backgroundUrl,
     };
   }
 
@@ -267,7 +281,7 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
         subtitle: ev.venueName ?? undefined,
         dateLabel: ddmmLabel(ev.startsAt, club.timezone),
         bullets: ev.description ? [ev.description].slice(0, 6) : [],
-        backgroundUrl: ev.imageUrl ?? club.coverUrl,
+        backgroundUrl: await this.backgroundFor(ev.imageUrl ?? club.coverUrl),
         ctaText: 'Conseguí tu entrada',
       };
     }
@@ -278,7 +292,9 @@ export class VideosService implements OnModuleInit, OnModuleDestroy {
       subtitle: data?.subtitle ? String(data.subtitle) : undefined,
       dateLabel: data?.dateLabel ? String(data.dateLabel) : undefined,
       bullets: Array.isArray(data?.bullets) ? (data!.bullets as unknown[]).map(String).slice(0, 6) : [],
-      backgroundUrl: data?.backgroundUrl ? String(data.backgroundUrl) : club.coverUrl,
+      backgroundUrl: data?.backgroundUrl
+        ? String(data.backgroundUrl)
+        : await this.backgroundFor(club.coverUrl),
       ctaText: data?.ctaText ? String(data.ctaText) : 'Más información',
     };
   }
