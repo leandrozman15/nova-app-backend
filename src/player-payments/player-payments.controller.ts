@@ -31,6 +31,17 @@ export class PlayerPaymentsController {
     private readonly prisma: PrismaService,
   ) {}
 
+  /** Antigüedad de saldos de cuotas de socios: cuánto se debe y hace cuánto venció. */
+  @Roles('admin', 'club_admin', 'manager', 'coordinator')
+  @Get('aging')
+  aging(@Req() req: unknown, @Query('clubId') clubId: string) {
+    requireClubScope(req, clubId);
+    return this.playerPaymentsService.receivablesAging(
+      requireCompanyId(req),
+      clubId,
+    );
+  }
+
   @Roles('admin', 'manager', 'coach', 'player', 'member')
   @Get()
   async list(
