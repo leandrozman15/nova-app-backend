@@ -1,7 +1,14 @@
 import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
 
+import { NoTenant } from '../common/decorators/no-tenant.decorator';
 import { WeatherService } from './weather.service';
 
+/**
+ * El clima no es dato de ningún tenant (viene de OpenWeatherMap por
+ * coordenadas), así que no exige X-Company-Id: los padres del portal de
+ * familias no tienen empresa activa y también lo necesitan.
+ */
+@NoTenant()
 @Controller('weather')
 export class WeatherController {
   constructor(private readonly service: WeatherService) {}
