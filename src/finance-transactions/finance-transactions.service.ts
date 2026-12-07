@@ -9,7 +9,10 @@ import { UpdateFinanceTransactionDto } from './dto/update-finance-transaction.dt
 export class FinanceTransactionsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async summary(companyId: string, filters?: { from?: string; to?: string; clubId?: string }) {
+  async summary(
+    companyId: string,
+    filters?: { from?: string; to?: string; clubId?: string },
+  ) {
     const where = {
       companyId,
       ...(filters?.clubId ? { clubId: filters.clubId } : {}),
@@ -57,13 +60,15 @@ export class FinanceTransactionsService {
     };
   }
 
-  async list(companyId: string, pagination?: { skip?: number; take?: number; withMeta?: boolean }) {
+  async list(
+    companyId: string,
+    pagination?: { skip?: number; take?: number; withMeta?: boolean },
+  ) {
     const where = { companyId };
     const baseQuery = {
       where,
       include: {
         club: { select: { id: true, name: true } },
-        costCenter: { select: { id: true, name: true, color: true } },
       },
       orderBy: { occurredAt: 'desc' as const },
       skip: pagination?.skip,
@@ -97,7 +102,7 @@ export class FinanceTransactionsService {
   async getById(companyId: string, id: string) {
     const transaction = await this.prisma.financialTransaction.findFirst({
       where: { companyId, id },
-      include: { club: true, costCenter: { select: { id: true, name: true, color: true } } },
+      include: { club: true },
     });
 
     if (!transaction) {
@@ -111,36 +116,42 @@ export class FinanceTransactionsService {
     return this.prisma.financialTransaction.create({
       data: {
         companyId,
-        type: dto.type as FinancialTransactionType,
+        type: dto.type,
         category: dto.category,
         amount: dto.amount,
         currency: dto.currency,
         occurredAt: dto.occurredAt,
         clubId: dto.clubId,
-        costCenterId: dto.costCenterId || null,
         description: dto.description,
         reference: dto.reference,
       },
     });
   }
 
-  async update(companyId: string, id: string, dto: UpdateFinanceTransactionDto) {
+  async update(
+    companyId: string,
+    id: string,
+    dto: UpdateFinanceTransactionDto,
+  ) {
     await this.getById(companyId, id);
 
     return this.prisma.financialTransaction.update({
       where: { id },
       data: {
-        type: dto.type as FinancialTransactionType | undefined,
+        type: dto.type,
         category: dto.category,
         amount: dto.amount,
         currency: dto.currency,
         occurredAt: dto.occurredAt,
         clubId: dto.clubId,
-        costCenterId: dto.costCenterId === undefined ? undefined : dto.costCenterId || null,
         description: dto.description,
         reference: dto.reference,
         archivedAt:
-          dto.archived === undefined ? undefined : dto.archived ? new Date() : null,
+          dto.archived === undefined
+            ? undefined
+            : dto.archived
+              ? new Date()
+              : null,
       },
     });
   }

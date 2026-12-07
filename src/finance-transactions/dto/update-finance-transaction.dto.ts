@@ -1,5 +1,14 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsDate, IsIn, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsDate,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class UpdateFinanceTransactionDto {
   @IsOptional()
@@ -32,9 +41,6 @@ export class UpdateFinanceTransactionDto {
   clubId?: string;
 
   /** String vacío quita el centro de costos asignado. */
-  @IsOptional()
-  @IsString()
-  costCenterId?: string;
 
   @IsOptional()
   @IsString()

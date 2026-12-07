@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
 
 import { Roles } from '../common/decorators/roles.decorator';
 import { parseBooleanFlag, parsePagination } from '../common/http/pagination';
@@ -9,7 +19,9 @@ import { FinanceTransactionsService } from './finance-transactions.service';
 
 @Controller('finance/transactions')
 export class FinanceTransactionsController {
-  constructor(private readonly financeTransactionsService: FinanceTransactionsService) {}
+  constructor(
+    private readonly financeTransactionsService: FinanceTransactionsService,
+  ) {}
 
   @Roles('admin', 'manager')
   @Get('summary')
@@ -54,8 +66,16 @@ export class FinanceTransactionsController {
 
   @Roles('admin', 'manager')
   @Patch(':id')
-  update(@Req() req: unknown, @Param('id') id: string, @Body() dto: UpdateFinanceTransactionDto) {
-    return this.financeTransactionsService.update(requireCompanyId(req), id, dto);
+  update(
+    @Req() req: unknown,
+    @Param('id') id: string,
+    @Body() dto: UpdateFinanceTransactionDto,
+  ) {
+    return this.financeTransactionsService.update(
+      requireCompanyId(req),
+      id,
+      dto,
+    );
   }
 
   @Roles('admin', 'manager')
