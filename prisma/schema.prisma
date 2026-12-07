@@ -392,6 +392,8 @@ model Club {
   salesCommissions         SalesCommission[]
   referralBonusesGiven     SalesReferralBonus[] @relation("ReferringClub")
   referralBonusesReceived  SalesReferralBonus[] @relation("ReferredClub")
+  suppliers                Supplier[]
+  payables                 Payable[]
 
   @@index([companyId])
   @@index([companyId, name])
