@@ -108,7 +108,6 @@ export class SuppliersService {
 
   private payableInclude = {
     supplier: true,
-    costCenter: { select: { id: true, name: true, color: true } },
   } as const;
 
   async listPayables(companyId: string, clubId: string, status?: string) {
@@ -133,12 +132,6 @@ export class SuppliersService {
       where: { id: dto.supplierId, companyId, clubId: dto.clubId },
     });
     if (!supplier) throw new NotFoundException('Proveedor no encontrado');
-    if (dto.costCenterId) {
-      const cc = await this.prisma.costCenter.findFirst({
-        where: { id: dto.costCenterId, companyId, clubId: dto.clubId },
-      });
-      if (!cc) throw new NotFoundException('Centro de costo no encontrado');
-    }
     const row = await this.prisma.payable.create({
       data: {
         companyId,
@@ -148,7 +141,6 @@ export class SuppliersService {
         amount: dto.amount,
         issuedAt: new Date(dto.issuedAt),
         dueAt: new Date(dto.dueAt),
-        costCenterId: dto.costCenterId ?? null,
       },
       include: this.payableInclude,
     });
@@ -193,7 +185,6 @@ export class SuppliersService {
         data: {
           companyId,
           clubId: p.clubId,
-          costCenterId: p.costCenterId,
           type: 'expense',
           category: 'Proveedores',
           amount: dto.amount,

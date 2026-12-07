@@ -1,5 +1,13 @@
 import { Type } from 'class-transformer';
-import { IsDate, IsIn, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import {
+  IsDate,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class CreateFinanceTransactionDto {
   @IsIn(['income', 'expense'])
@@ -26,10 +34,6 @@ export class CreateFinanceTransactionDto {
   @IsOptional()
   @IsString()
   clubId?: string;
-
-  @IsOptional()
-  @IsString()
-  costCenterId?: string;
 
   @IsOptional()
   @IsString()

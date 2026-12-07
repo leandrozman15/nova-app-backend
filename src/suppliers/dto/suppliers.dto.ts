@@ -92,10 +92,6 @@ export class CreatePayableDto {
 
   @IsDateString()
   dueAt!: string;
-
-  @IsOptional()
-  @IsString()
-  costCenterId?: string;
 }
 
 export class RegisterPayablePaymentDto {
