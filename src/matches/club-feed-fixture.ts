@@ -24,6 +24,7 @@ export type FixtureFeedMatch = {
   scheduleChange: null;
   rival: MatchRivalCard['rival'];
   place: MatchRivalCard['place'];
+  mine: MatchRivalCard['mine'];
   /** Amistoso: no cuenta para la tabla de posiciones. */
   friendly: boolean;
 };
@@ -179,6 +180,7 @@ export async function loadFixtureFeed(
             : null,
       },
       place: { ...placeOf(homeId || null, homeName, str(d.homeParticipantLogo)), venue: null },
+      mine: { name: ownClub?.name ?? (mineHome ? homeName : awayName), logoUrl: ownClub?.logoUrl ?? null, coverUrl: ownClub?.coverUrl ?? null },
     });
   }
 

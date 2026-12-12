@@ -38,7 +38,11 @@ export type MatchRivalCard = {
   rival: (PlaceInfo & { teamId: string; standing: RivalStanding | null }) | null;
   /** Sede del partido: el club local (con su dirección para "Cómo llegar"). */
   place: (PlaceInfo & { venue: string | null }) | null;
+  /** El propio club (escudo y portada): hace falta cuando juega de visitante, para el póster. */
+  mine?: MineInfo | null;
 };
+
+export type MineInfo = { name: string; logoUrl: string | null; coverUrl: string | null };
 
 export const norm = (s: string | null | undefined) =>
   (s ?? '')
@@ -95,7 +99,7 @@ export async function buildRivalCards(
   const out = new Map<string, MatchRivalCard>();
   if (matches.length === 0) return out;
 
-  const clubIds = [...new Set(matches.flatMap((m) => [m.homeTeam.clubId, m.awayTeam.clubId]).filter((v): v is string => !!v))];
+  const clubIds = [...new Set([clubId, ...matches.flatMap((m) => [m.homeTeam.clubId, m.awayTeam.clubId])].filter((v): v is string => !!v))];
   const tournamentIds = [...new Set(matches.map((m) => m.tournament?.id).filter((v): v is string => !!v))];
 
   const [clubs, opponentDocs, tournamentMatches] = await Promise.all([
@@ -140,6 +144,9 @@ export async function buildRivalCards(
     };
   };
 
+  const own = clubById.get(clubId);
+  const mine: MineInfo | null = own ? { name: own.name, logoUrl: own.logoUrl ?? null, coverUrl: own.coverUrl ?? null } : null;
+
   for (const m of matches) {
     const mineIsHome = m.homeTeam.clubId === clubId;
     const mineIsAway = m.awayTeam.clubId === clubId;
@@ -148,6 +155,7 @@ export async function buildRivalCards(
     out.set(m.id, {
       rival: rivalTeam ? { ...place(rivalTeam), teamId: rivalTeam.id, standing: table ? standingOf(table, rivalTeam.id) : null } : null,
       place: { ...place(m.homeTeam), venue: m.venue ?? null },
+      mine,
     });
   }
   return out;
