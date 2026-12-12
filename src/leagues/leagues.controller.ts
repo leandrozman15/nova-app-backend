@@ -21,7 +21,9 @@ export class LeaguesController {
     private readonly fixtureService: LeagueFixtureService,
   ) {}
 
-  @Roles('admin', 'fed_admin', 'municipal_secretary', 'municipal_admin', 'league_admin', 'manager')
+  // Lectura también para los roles del club: la pantalla de Competencias
+  // (entrenadores y atletas) lista las ligas para armar sus pestañas.
+  @Roles('admin', 'fed_admin', 'municipal_secretary', 'municipal_admin', 'league_admin', 'manager', 'coach', 'player', 'member')
   @Get()
   list(@Req() req: unknown) {
     return this.leaguesService.list(requireCompanyId(req), (req as RequestWithAuth).auth?.leagueId);
