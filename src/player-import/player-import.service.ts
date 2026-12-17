@@ -36,6 +36,15 @@ export class PlayerImportService {
   ) {}
 
   /** Lo que la plantilla necesita del club: disciplinas y categorías para las listas. */
+  /** Portal del club: el club tiene que ser de la institución activa de quien implanta. */
+  async assertClubOfCompany(clubId: string, companyId: string) {
+    const club = await this.prisma.club.findFirst({
+      where: { id: clubId, companyId },
+      select: { id: true },
+    });
+    if (!club) throw new NotFoundException('Club no encontrado');
+  }
+
   async templateData(clubId: string) {
     const club = await this.requireClub(clubId);
     const { disciplines, divisions } = await this.clubLists(clubId);

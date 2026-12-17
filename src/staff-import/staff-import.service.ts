@@ -28,6 +28,15 @@ export class StaffImportService {
     private readonly audit: AuditService,
   ) {}
 
+  /** Portal del club: el club tiene que ser de la institución activa de quien implanta. */
+  async assertClubOfCompany(clubId: string, companyId: string) {
+    const club = await this.prisma.club.findFirst({
+      where: { id: clubId, companyId },
+      select: { id: true },
+    });
+    if (!club) throw new NotFoundException('Club no encontrado');
+  }
+
   async run(actor: AuditActor, clubId: string, rows: StaffImportRowDto[], dryRun: boolean) {
     const club = await this.prisma.club.findUnique({ where: { id: clubId }, select: { id: true, name: true, companyId: true } });
     if (!club) throw new NotFoundException('Club no encontrado');
