@@ -442,6 +442,8 @@ model League {
   clubId    String?
   municipalityId String?
   parentId  String?
+  /// Las sub-ligas se habilitan a pedido desde el panel de Fluxion (evita revender sub-ligas a otras ligas).
+  subLeaguesEnabled Boolean @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
