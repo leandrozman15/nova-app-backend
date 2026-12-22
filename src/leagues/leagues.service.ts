@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
@@ -51,6 +51,9 @@ export class LeaguesService {
   async createSubLeague(companyId: string, parentId: string, dto: CreateSubLeagueDto) {
     const parent = await this.getById(companyId, parentId);
     if (parent.parentId) throw new BadRequestException('Una sub-liga no puede tener sub-ligas');
+    if (!parent.subLeaguesEnabled) {
+      throw new ForbiddenException('Las sub-ligas no están habilitadas para esta liga. Pedí la activación a Fluxion.');
+    }
     return this.prisma.league.create({
       data: { companyId, parentId, name: dto.name, season: dto.season ?? parent.season, municipalityId: parent.municipalityId },
     });
